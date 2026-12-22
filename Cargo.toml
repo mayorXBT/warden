@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "contracts/ward",
     "contracts/guardian",
+    "contracts/oracle",
 ]
 
 [workspace.package]
