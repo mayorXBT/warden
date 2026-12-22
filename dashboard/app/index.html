@@ -3,7 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>warden / app: Live Calls &amp; Ward Telemetry</title>
+    <title>warden: Testnet Status</title>
+    <meta
+      name="description"
+      content="Plain-English live status of the Warden testnet Ward, recent incidents, rejected fake reports, and armed tripwires."
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,122 +24,164 @@
   </head>
   <body>
     <header class="app-header">
-      <div class="container app-header-inner">
-        <div class="app-brand-row">
-          <a href="/" class="brand-link" aria-label="warden home">
-            <span class="brand-mark" aria-hidden="true">W</span>
-            <span>warden</span>
-          </a>
-          <span class="app-crumb">/ app</span>
-        </div>
-
-        <div class="app-status-group">
-          <span class="meta-pill" id="network-badge">Testnet · P30</span>
-          <span class="meta-pill" id="ledger-badge">Ledger ...</span>
-          <div class="id-chip" id="guardian-chip" hidden>
-            <span class="id-label">guard</span>
-            <button class="id-copy" id="guardian-copy" type="button" title="Copy Guardian contract ID">...</button>
-            <a class="id-ext" id="guardian-link" target="_blank" rel="noopener noreferrer" aria-label="View Guardian on Stellar Expert">&nearr;</a>
-          </div>
-          <div class="id-chip" id="ward-chip" hidden>
-            <span class="id-label">ward</span>
-            <button class="id-copy" id="ward-copy" type="button" title="Copy Ward contract ID">...</button>
-            <a class="id-ext" id="ward-link" target="_blank" rel="noopener noreferrer" aria-label="View Ward on Stellar Expert">&nearr;</a>
-          </div>
-          <button class="btn btn-ghost btn-sm" id="refresh-btn" type="button">Refresh</button>
-        </div>
+      <div class="app-container header-inner">
+        <a href="/" class="brand-link" aria-label="warden home">
+          <span class="brand-mark" aria-hidden="true">W</span>
+          <span>warden</span>
+        </a>
+        <nav class="header-actions" aria-label="Navigation">
+          <a class="header-link" href="/">Back to site</a>
+          <a
+            class="btn btn-ghost btn-sm"
+            href="https://github.com/mayorXBT/warden"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <span class="net-pill">Stellar testnet</span>
+        </nav>
       </div>
     </header>
 
-    <main class="container app-main">
-      <section class="state-bar" id="state-bar">
-        <div class="state-left">
-          <span class="state-icon" id="state-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </span>
-          <div>
-            <p class="state-title" id="state-title">CONNECTING...</p>
-            <p class="state-sub" id="state-sub">Reading guardian, Ward, and SEP-40 oracle state from Soroban RPC.</p>
+    <main class="app-container app-main">
+      <!-- Status Hero -->
+      <section class="status-hero" id="status-hero" aria-live="polite">
+        <h1 class="status-headline loading" id="status-headline">Checking Ward status...</h1>
+        <p class="status-subline" id="status-subline">
+          Reading live data from Stellar testnet.
+        </p>
+
+        <div class="facts-row" id="facts-row">
+          <div class="fact">
+            <span class="fact-label">Protected</span>
+            <span class="fact-value mono" id="fact-tvl">...</span>
+          </div>
+          <div class="fact">
+            <span class="fact-label">Oracle USTRY/USD</span>
+            <span class="fact-value" id="fact-oracle">...</span>
+          </div>
+          <div class="fact">
+            <span class="fact-label">Tripwires</span>
+            <span class="fact-value" id="fact-tripwires">...</span>
           </div>
         </div>
-        <div class="hold-countdown-box" id="hold-box" hidden>
-          <span class="hold-label">Hold countdown</span>
-          <span class="hold-value" id="hold-countdown">0L</span>
+        <p class="updated-line" id="updated-line">Connecting to Stellar testnet...</p>
+        <p class="rpc-warning" id="rpc-warning" hidden></p>
+      </section>
+
+      <!-- What happened on testnet -->
+      <section class="section" id="history-section">
+        <div class="section-head">
+          <h2>What happened on testnet</h2>
+          <p>Every line comes from a real transaction on Stellar testnet.</p>
+        </div>
+        <div id="incidents-container" class="incidents-stack">
+          <div class="card empty-card">Loading incident history from Stellar testnet...</div>
         </div>
       </section>
 
-      <section class="metrics-grid" aria-label="Telemetry panels">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Treasury (WUSDC SAC)</h2>
-            <span class="tag tag-muted" id="treasury-tag">LOADING</span>
-          </div>
-          <div class="panel-body" id="treasury-body">
-            <div class="state-msg" style="padding: 4px 0">Loading Ward token balance...</div>
-          </div>
-        </article>
-
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Oracle (SEP-40)</h2>
-            <span class="tag tag-muted" id="oracle-tag">LOADING</span>
-          </div>
-          <div class="panel-body" id="oracle-body">
-            <div class="state-msg" style="padding: 4px 0">Loading SEP-40 price feed...</div>
-          </div>
-        </article>
-
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Ward Status</h2>
-            <span class="tag tag-muted" id="admin-tag">LOADING</span>
-          </div>
-          <div class="panel-body" id="summary-body">
-            <div class="state-msg" style="padding: 4px 0">Loading Ward metadata...</div>
-          </div>
-        </article>
+      <!-- Tripwires -->
+      <section class="section" id="tripwires-section">
+        <div class="section-head">
+          <h2>Tripwires</h2>
+          <p>Current readings checked against each rule on-chain.</p>
+        </div>
+        <div id="tripwires-container" class="card list-card">
+          <div class="empty-inline">Loading tripwires...</div>
+        </div>
+        <p class="checked-line" id="checked-line" hidden></p>
       </section>
 
-      <section class="workspace-grid">
-        <article class="panel panel-terminal">
-          <div class="panel-head panel-head-terminal">
-            <div class="head-title-group">
-              <div class="win-dots" aria-hidden="true">
-                <span></span><span></span><span></span>
-              </div>
-              <h2>calls --tail</h2>
+      <!-- Run a drill yourself -->
+      <section class="section" id="drills-section">
+        <div class="section-head">
+          <h2>Run a drill yourself</h2>
+          <p>
+            These scripts run real attacks on testnet. Watch this page update.
+            See the
+            <a
+              class="inline-link"
+              href="https://github.com/mayorXBT/warden#quickstart-under-5-commands"
+              target="_blank"
+              rel="noopener noreferrer"
+              >README quickstart</a
+            >
+            for setup.
+          </p>
+        </div>
+        <div class="card list-card" id="drills-list">
+          <div class="drill-row">
+            <div class="drill-info">
+              <code class="drill-cmd mono">./drills/oracle-spike.sh</code>
+              <span class="drill-desc">Fake a 10x oracle spike</span>
             </div>
-            <div class="calls-toolbar">
-              <span id="calls-count">0 events</span>
-              <span class="sep">&middot;</span>
-              <span id="last-poll">poll ...</span>
+            <button class="copy-btn" type="button" data-copy="./drills/oracle-spike.sh">Copy</button>
+          </div>
+          <div class="drill-row">
+            <div class="drill-info">
+              <code class="drill-cmd mono">./drills/drain.sh</code>
+              <span class="drill-desc">Drain 30% of the vault</span>
             </div>
+            <button class="copy-btn" type="button" data-copy="./drills/drain.sh">Copy</button>
           </div>
-          <div class="calls-tail" id="calls-body">
-            <div class="state-msg">Polling Soroban RPC for on-chain calls...</div>
+          <div class="drill-row">
+            <div class="drill-info">
+              <code class="drill-cmd mono">./drills/admin-takeover.sh</code>
+              <span class="drill-desc">Change the Ward admin</span>
+            </div>
+            <button class="copy-btn" type="button" data-copy="./drills/admin-takeover.sh">Copy</button>
           </div>
-        </article>
-
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Tripwires</h2>
-            <span class="mono" style="font-size: 11px; color: var(--text-muted)" id="tw-count">0 rules</span>
+          <div class="drill-row">
+            <div class="drill-info">
+              <code class="drill-cmd mono">./drills/fake-report.sh</code>
+              <span class="drill-desc">Send a false report</span>
+            </div>
+            <button class="copy-btn" type="button" data-copy="./drills/fake-report.sh">Copy</button>
           </div>
-          <div class="panel-body" id="tripwires-body">
-            <div class="state-msg" style="padding: 4px 0">Loading registered tripwires...</div>
+          <div class="drill-row">
+            <div class="drill-info">
+              <code class="drill-cmd mono">./drills/all-clear.sh</code>
+              <span class="drill-desc">Admin reopens the Ward</span>
+            </div>
+            <button class="copy-btn" type="button" data-copy="./drills/all-clear.sh">Copy</button>
           </div>
-        </article>
+        </div>
       </section>
 
-      <footer class="app-footer">
-        <span>Built on Stellar Soroban testnet</span>
-        <span class="footer-nav">
-          <a href="/">Landing</a>
-          <span>&middot;</span>
-          <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">GitHub</a>
-        </span>
-      </footer>
+      <!-- Collapsed Contract Addresses -->
+      <section class="section">
+        <details class="card collapse-card" id="contracts-details">
+          <summary class="collapse-summary">
+            <span>Contract addresses</span>
+            <span class="collapse-hint">Show</span>
+          </summary>
+          <div class="collapse-body" id="contracts-body">
+            <div class="empty-inline">Loading addresses from config...</div>
+          </div>
+        </details>
+      </section>
     </main>
+
+    <footer class="app-footer">
+      <div class="app-container footer-inner">
+        <div class="footer-brand-row">
+          <a href="/" class="brand-link">
+            <span class="brand-mark" aria-hidden="true">W</span>
+            <span>warden</span>
+          </a>
+          <span class="footer-sep">&middot;</span>
+          <a href="/">Home</a>
+          <span class="footer-sep">&middot;</span>
+          <a
+            href="https://github.com/mayorXBT/warden"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+        </div>
+        <span class="footer-meta">Built on Stellar Soroban testnet</span>
+      </div>
+    </footer>
 
     <script type="module" src="/src/main.ts"></script>
   </body>
