@@ -3,7 +3,7 @@
 This document records the key architectural and implementation decisions made while building Warden on Stellar Protocol 30 (Testnet).
 
 ## 1. Hand-written pauser role (no OpenZeppelin Stellar contracts)
-OpenZeppelin's Stellar contracts target `soroban-sdk` 28, while this project targets Protocol 30 (`soroban-sdk` 30.0.0 and `stellar-cli` 30.0.1). The pauser/lockdown role is written directly in `contracts/ward` and enforced with `caller.require_auth()` plus an address equality check against the configured `guardian` contract.
+OpenZeppelin's Stellar contracts target `soroban-sdk` 28, while this project targets Protocol 30 (`soroban-sdk` 30.x and `stellar-cli` 30.0.1). The pauser/lockdown role is written directly in `contracts/ward` and enforced with `caller.require_auth()` plus an address equality check against the configured `guardian` contract.
 
 ## 2. Rejected reports return `ReportOutcome::Rejected` instead of panicking
 When a watcher calls `guardian.report(watcher, ward, tripwire_id)` and the Guardian's on-chain re-check finds that the condition does **not** hold, the contract emits `ReportRejectedEvent` and returns `ReportOutcome::Rejected` rather than reverting.
@@ -19,14 +19,18 @@ The vault drain tripwire evaluates:
 If a Ward is already in lockdown and `current_ledger < hold_until`, `guardian.report()` emits `DuplicateIgnoredEvent` and returns `ReportOutcome::IgnoredHoldActive`. It does not reset or extend `hold_until` and does not revert.
 
 ## 5. `all_clear` requires nested admin authorization
-`guardian.all_clear(ward)` checks that the caller is `registered_admin`, verifies the hold has elapsed (`ledger >= hold_until`), clears Guardian state, and calls `ward.unpause(registered_admin)`. Because `ward.unpause` checks `caller == admin` and `caller.require_auth()`, only the Ward admin can lift the lockdown — the Guardian cannot unilaterally unpause a Ward.
+`guardian.all_clear(ward)` checks that the caller is `registered_admin`, verifies the hold has elapsed (`ledger >= hold_until`), clears Guardian state, and calls `ward.unpause(registered_admin)`. Because `ward.unpause` checks `caller == admin` and `caller.require_auth()`, only the Ward admin can lift the lockdown: the Guardian cannot unilaterally unpause a Ward.
 
-## 6. Simulated internal vault accounting in the demo Ward
-The demo Ward tracks `tvl` and `Balance(Address)` internally instead of wrapping an external SAC token contract.
-- Why: Keeps the MVP demo self-contained, fast to deploy on a fresh testnet setup, and focused on Warden's re-check and lockdown mechanics.
+## 6. Real Stellar Asset Contract (SAC) in the demo Ward
+The demo Ward holds and moves a real issued Stellar classic asset (`WUSDC`) via its Stellar Asset Contract using `soroban_sdk::token::Client::transfer`. `tvl()` reads the live on-chain token balance of the Ward contract directly instead of an internal counter.
 
-## 7. Watcher allowlist stands in for staking/slashing
+## 7. SEP-40 interface for oracle tripwires
+`contracts/oracle` implements the exact SEP-40 consumer trait (`base`, `assets`, `decimals`, `resolution`, `price`, `prices`, `lastprice`) with `PriceData { price: i128, timestamp: u64 }` and `Asset::{Stellar(Address), Other(Symbol)}`. The Guardian reads `prices` and `lastprice` through this standard trait so it works with real SEP-40 feeds like Reflector without code changes.
+- Because SEP-40 records store Unix timestamps (seconds), Guardian maps ledger windows to seconds using `window_ledgers * 5`.
+- `OracleDeviation` locates the newest record by timestamp rather than assuming a sort order, and checks absolute move against every record inside the window: `abs(latest - prev) * 10_000 > prev * threshold_bps`.
+
+## 8. Watcher allowlist stands in for staking/slashing
 A single-owner allowlist (`add_watcher` / `remove_watcher`) stands in for permissionless staking, slashing, and multi-watcher consensus. This is documented plainly in the README under "What's mocked".
 
-## 8. Contract events use `#[contractevent]` (SDK 30)
-Both contracts use Soroban's typed `#[contractevent]` macro with concise topic prefixes (`ward`, `guard`) so the TypeScript watcher and static dashboard can filter and decode events directly from Soroban RPC `getEvents`.
+## 9. Contract events use `#[contractevent]` (SDK 30)
+All three contracts use Soroban's typed `#[contractevent]` macro with concise topic prefixes (`ward`, `guard`, `oracle`) so the TypeScript watcher and static dashboard can filter and decode events directly from Soroban RPC `getEvents`.

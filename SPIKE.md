@@ -18,18 +18,19 @@ Verify that:
 
 ## Findings & Workarounds
 1. **`stellar keys generate` flag change in CLI 30.0.1**: `--no-fund` is no longer supported; removed from `scripts/fund.sh`.
-2. **Numeric enum discriminants in CLI & JS**: Because `TripwireKind` (`VaultDrain = 1`, `AdminChange = 2`) and `ReportOutcome` (`Lockdown = 1`, `Rejected = 2`, `IgnoredHoldActive = 3`) declare explicit integer discriminants, `stellar contract invoke` accepts `--kind 1` / `--kind 2`, and `scValToNative` decodes them as numbers. Added explicit discriminant mapping in `watcher/src/stellar.ts` and `dashboard/src/main.ts`.
+2. **Numeric enum discriminants in CLI & JS**: Because `TripwireKind` (`VaultDrain = 1`, `AdminChange = 2`, `OracleDeviation = 3`, `OracleStale = 4`) and `ReportOutcome` (`Lockdown = 1`, `Rejected = 2`, `IgnoredHoldActive = 3`) declare explicit integer discriminants, `stellar contract invoke` accepts `--kind 1`..`4`, and `scValToNative` decodes them as numbers. Added explicit discriminant mapping in `watcher/src/stellar.ts` and `dashboard/src/main.ts`.
 3. **Cross-contract pause & latency**:
-   - `guardian.wasm`: 12,955 bytes optimized
-   - `ward.wasm`: 8,744 bytes optimized
-   - Both deployed cleanly on the first attempt.
-   - Drain withdrawal landed at ledger `6381988`; watcher detected the trip and landed the cross-contract lockdown at ledger `6381990` (**2 ledgers later**, ~6 seconds wall time).
-   - Follow-up withdrawal failed immediately with `HostError: Error(Contract, #3)` (`WardError::Paused`).
-4. **RPC event polling**: `getEvents` with `contractIds: [GUARDIAN_CONTRACT_ID]` returned `guard.rejected`, `guard.lockdown`, and `guard.dup_ign` events immediately with transaction hashes and decoded topics.
+   - All three contracts (`guardian`, `ward`, `oracle`) and the `WUSDC` SAC token deployed cleanly.
+   - Oracle 10x spike drill: watcher detected `OracleDeviation` at ledger `6382213` and landed the cross-contract lockdown at ledger `6382214` (1 ledger later).
+   - Drain drill: `300 WUSDC` SAC transfer landed at ledger `6382227`; watcher detected `VaultDrain` and locked down at ledger `6382229` (2 ledgers later).
+   - Follow-up withdrawals failed immediately with `HostError: Error(Contract, #3)` (`WardError::Paused`).
+4. **RPC event polling**: `getEvents` with `contractIds: [GUARDIAN_CONTRACT_ID]` returned `guard.rejected`, `guard.lockdown`, `guard.dup_ign`, and `guard.all_clr` events immediately with transaction hashes and decoded topics.
 
-## Deployed Testnet Contracts
-- Guardian: `CD2C6YMA5UMGDNKBFDHR5EOX3CACFKAZ65S52Q44KDAVTPTAP7VENGTQ`
-- Ward: `CDOV6MY5CRKWSOKAMFAFXBR6VUGCWEYMNWL45HS6IHM4X2KITPUHWSTW`
+## Current Deployed Testnet Contracts
+- `WUSDC` SAC Token: `CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS`
+- Guardian: `CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B`
+- SEP-40 Oracle: `CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L`
+- Ward: `CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH`
 
 ## Result
 **PASS.** All spike objectives verified on live Stellar Testnet.

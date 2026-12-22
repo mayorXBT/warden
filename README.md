@@ -1,6 +1,6 @@
 # Warden
 
-**Every watcher report is re-checked on-chain by the guardian before a lockdown fires — a buggy or malicious watcher can never freeze a protocol on its own.**
+**Every watcher report is re-checked on-chain by the guardian before a lockdown fires: a buggy or malicious watcher can never freeze a protocol on its own.**
 
 Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.
 
@@ -10,22 +10,37 @@ Stellar protocols can be drained in seconds, before a team wakes up or finishes 
 
 Warden closes that response gap without trusting off-chain bots with a pause button.
 
+## Headline drill: stopping the oracle spike attack
+
+This is the attack that drained YieldBlox, and here is Warden stopping it on testnet.
+
+`drills/oracle-spike.sh` runs against a real Stellar Asset Contract (`WUSDC`) vault and a SEP-40 compliant price feed (`USTRY/USD`, matching Reflector's consumer interface):
+
+1. A fresh baseline price (`$1.00`) is pushed to the SEP-40 oracle.
+2. A watcher submits a **fake** `OracleDeviation` report while the price is flat. The guardian reads the oracle on-chain, rejects the claim, emits `guard.rejected`, and leaves the Ward open ([tx `4dd5c18e...ae2c`](https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c)).
+3. A manipulated **10x price spike** (`$10.00`) is pushed to the oracle ([tx `a847c1ab...3073`](https://stellar.expert/explorer/testnet/tx/a847c1abde47f3cc5ed06330d119605cc8751aef44488070b2335891bc2e3073)).
+4. The watcher detects a `900.00%` move within the 10-ledger window at ledger `6382213` and calls `guardian.report()`.
+5. The guardian re-reads the SEP-40 oracle on-chain, confirms the deviation, and fires a lockdown at ledger `6382214` (1 ledger after detection) ([tx `b6887907...3cbc`](https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc)).
+6. The attacker's next `withdraw(50 WUSDC)` fails with `HostError: Error(Contract, #3)` (`WardError::Paused`).
+
 ## How it works
 
-1. A protocol (**Ward**) registers with the **guardian** contract and configures one or more **tripwires** (for example: vault outflow > 20% of TVL within 10 ledgers, or an unexpected admin change).
+1. A protocol (**Ward**) registers with the **guardian** contract and configures **tripwires**: `VaultDrain`, `AdminChange`, `OracleDeviation`, and `OracleStale`.
 2. Off-chain **watchers** check every tripwire on every new ledger via Soroban RPC.
 3. When a rule looks tripped, a watcher calls `guardian.report(watcher, ward, tripwire_id)`.
-4. **The guardian ignores the watcher's claim and re-derives the condition directly from the Ward's live on-chain state.**
-   - If the condition **holds**: the guardian calls `ward.pause()`, starts the **hold** cooldown, and emits a `guard.lockdown` event.
-   - If the condition **does not hold**: the guardian rejects the call, emits a `guard.rejected` event, and leaves the Ward open.
+4. **The guardian ignores the watcher's claim and re-derives the condition directly from live on-chain state (the Ward or a SEP-40 oracle).**
+   - If the condition **holds**: the guardian calls `ward.pause()`, starts the **hold** cooldown, and emits `guard.lockdown`.
+   - If the condition **does not hold**: the guardian rejects the call, emits `guard.rejected`, and leaves the Ward open.
 5. While the **hold** runs, duplicate reports are ignored (`guard.dup_ign`) and the Ward cannot be unpaused.
 6. After the hold expires, only the Ward admin can trigger **all clear** (`guardian.all_clear(ward)`), which requires nested admin authorization to call `ward.unpause(admin)`.
 
 ```mermaid
 flowchart LR
     W["Watchers\n(off-chain TS, every ledger)"] -->|report(ward, tripwire_id)| G["Guardian Contract\n(Soroban)"]
-    G -->|1. re-check live state\ntvl / outflow / admin| V["Ward Contract\n(protected pool)"]
+    G -->|1a. re-check Ward state\ntvl / outflow / admin| V["Ward Contract\n(WUSDC SAC vault)"]
+    G -->|1b. re-check SEP-40 feed\nprices / lastprice| O["SEP-40 Oracle\n(Reflector interface)"]
     V -->|state| G
+    O -->|price history| G
     G -->|2a. holds -> pause(hold_until)| V
     G -->|2b. false -> emit guard.rejected| E["On-Chain Events\n(Soroban RPC)"]
     G -->|2a. emit guard.lockdown| E
@@ -38,12 +53,12 @@ flowchart LR
 | Term | Meaning |
 | --- | --- |
 | **Warden** | The product (contracts, watcher, drills, dashboard) |
-| **Ward** | A protected protocol or contract |
-| **tripwire** | A rule a Ward registers (e.g. outflow > 20% of TVL in 10 ledgers) |
+| **Ward** | A protected protocol or contract (demo uses a real `WUSDC` SAC vault) |
+| **tripwire** | A rule a Ward registers (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`) |
 | **watchers** | Off-chain services that evaluate tripwires every ledger |
 | **guardian** | Soroban contract that re-checks a reported trip and fires lockdown |
 | **trip** | A tripwire's condition being met |
-| **lockdown** | The pause/freeze the guardian fires on the Ward |
+| **lockdown** | The pause or freeze the guardian fires on the Ward |
 | **hold** | Cooldown in ledgers after lockdown; blocks unpause and ignores duplicates |
 | **all clear** | Ward admin unpausing after the hold ends |
 | **calls** | Live log of checks, trips, lockdowns, rejections, and all clears |
@@ -64,35 +79,44 @@ Requirements installed or checked by `scripts/setup.sh`: Rust + `wasm32v1-none`,
 ## Testnet deployment (Protocol 30)
 
 - **Network**: Stellar Testnet (`https://soroban-testnet.stellar.org`)
-- **Guardian**: [`CD2C6YMA5UMGDNKBFDHR5EOX3CACFKAZ65S52Q44KDAVTPTAP7VENGTQ`](https://stellar.expert/explorer/testnet/contract/CD2C6YMA5UMGDNKBFDHR5EOX3CACFKAZ65S52Q44KDAVTPTAP7VENGTQ)
-- **Demo Ward**: [`CDOV6MY5CRKWSOKAMFAFXBR6VUGCWEYMNWL45HS6IHM4X2KITPUHWSTW`](https://stellar.expert/explorer/testnet/contract/CDOV6MY5CRKWSOKAMFAFXBR6VUGCWEYMNWL45HS6IHM4X2KITPUHWSTW)
+- **Test asset (`WUSDC` SAC)**: [`CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS`](https://stellar.expert/explorer/testnet/contract/CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS)
+- **Guardian**: [`CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B`](https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B)
+- **SEP-40 Oracle (`USTRY/USD`)**: [`CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L`](https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L)
+- **Demo Ward (`WUSDC` vault)**: [`CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH`](https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH)
 
 ### Verified drill transactions
 
 | Event | Ledger | Transaction |
 | --- | --- | --- |
-| **Rejected fake report** (`guard.rejected`) | 6381981 | [`928e370d…61ce7`](https://stellar.expert/explorer/testnet/tx/928e370d43003003fb0fb30113556318b68bee7a219b6c0ea676987147d61ce7) |
-| **Drain withdraw** (300 / 1000 = 30%) | 6381988 | [`8e07b994…2aaea`](https://stellar.expert/explorer/testnet/tx/8e07b9945b966cdf036e8efff91db635cd17637e40d2cde3eee08f4496c2aaea) |
-| **Drain lockdown** (`guard.lockdown`, 2 ledgers later) | 6381990 | [`3dab0b7b…9886`](https://stellar.expert/explorer/testnet/tx/3dab0b7bd8e39ea5a23e9d6244cd77ade923cc022ff755d92c1862b54a229886) |
-| **Duplicate ignored during hold** (`guard.dup_ign`) | 6381991 | [`489f4310…45a7`](https://stellar.expert/explorer/testnet/tx/489f4310187fa44153e2bd0944666c8b06962772e45f556c93988ac1dbbb45a7) |
-| **All clear** (`guard.all_clr`, after hold at 6382000) | 6382002 | [`fbffe70f…d118`](https://stellar.expert/explorer/testnet/tx/fbffe70ff45d3c648a7cc460b11db5aa47233e09af6cd1a8e94b063036c8d118) |
-| **Admin-change attack** (`ward.admin_ch`) | 6382006 | [`04efbf57…2ddc`](https://stellar.expert/explorer/testnet/tx/04efbf5717bf1d178b23233070ac485e373eb3c732447f3aec30e08b70d12ddc) |
-| **Admin-change lockdown** (`guard.lockdown`, 2 ledgers later) | 6382008 | [`fbc4e10e…257e`](https://stellar.expert/explorer/testnet/tx/fbc4e10e03868a6ebf3993057700e894584b278082c32c7d3efc6dba68ab257e) |
+| **Rejected fake oracle report** (`guard.rejected`, tw#3) | 6382210 | [`4dd5c18e...ae2c`](https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c) |
+| **Oracle 10x price spike** (`oracle.price`, `$1 -> $10`) | 6382210 | [`a847c1ab...3073`](https://stellar.expert/explorer/testnet/tx/a847c1abde47f3cc5ed06330d119605cc8751aef44488070b2335891bc2e3073) |
+| **Oracle lockdown** (`guard.lockdown`, tw#3, 1L from detect) | 6382214 | [`b6887907...3cbc`](https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc) |
+| **All clear after oracle hold** (`guard.all_clr`) | 6382225 | [`d2bc8549...7a29`](https://stellar.expert/explorer/testnet/tx/d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29) |
+| **Drain withdraw** (`300 WUSDC` SAC transfer, 30%) | 6382227 | [`02452205...d20e`](https://stellar.expert/explorer/testnet/tx/02452205717c16ef2de5e327c86f11ae10c8fed4293550527e30340b9a59d20e) |
+| **Drain lockdown** (`guard.lockdown`, tw#1, 2L from detect) | 6382229 | [`3e87dede...4bcb`](https://stellar.expert/explorer/testnet/tx/3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb) |
+| **Duplicate ignored during hold** (`guard.dup_ign`, tw#3) | 6382230 | [`06246456...91cd`](https://stellar.expert/explorer/testnet/tx/062464569be1ae8cb2f6695945d89c0fa0cccfd5d2f3249a727c3440ca3c91cd) |
+| **Duplicate ignored during hold** (`guard.dup_ign`, tw#4) | 6382231 | [`9d02d014...55a2`](https://stellar.expert/explorer/testnet/tx/9d02d01438d630387131b137622ec9a904a671f99e70e69453c01a86711255a2) |
+| **Duplicate ignored during hold** (`guard.dup_ign`, tw#1) | 6382232 | [`2188d38f...fd9a`](https://stellar.expert/explorer/testnet/tx/2188d38f4d2966b0654639250d9611bf59bc86ca3ba74bd136d210bb0086fd9a) |
+| **All clear after drain hold** (`guard.all_clr`) | 6382241 | [`9e2b3242...2d15`](https://stellar.expert/explorer/testnet/tx/9e2b3242d06e70ecaf601aab7c2eeb75d52175bac9539a7a73368db7f3ae2d15) |
+| **Admin-change attack** (`ward.admin_ch`) | 6382242 | [`51de5260...0af0`](https://stellar.expert/explorer/testnet/tx/51de5260fc29f282a902d218803fa29be8aea8a0500710feba60c3be06940af0) |
+| **Admin-change lockdown** (`guard.lockdown`, tw#2) | 6382244 | [`4a537e82...94fc`](https://stellar.expert/explorer/testnet/tx/4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc) |
+| **Final all clear** (`guard.all_clr`, Ward open) | 6382255 | [`6ebe331d...c1f9`](https://stellar.expert/explorer/testnet/tx/6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9) |
 
 ## Repository layout
 
-- `contracts/ward` — Demo vault/lending pool with rolling-window outflow tracking, guardian-only `pause`, and admin-only `unpause` after hold.
-- `contracts/guardian` — Tripwire registry, watcher allowlist, on-chain re-check logic, hold enforcement, `all_clear`, and contract events.
-- `watcher/` — Node + TypeScript watcher (`npm run watch` and `npm run watch:once`) using `@stellar/stellar-sdk 17.4.0`.
-- `drills/` — Runnable testnet scripts: `fake-report.sh`, `drain.sh`, `admin-takeover.sh`, `all-clear.sh`.
-- `dashboard/` — Static Vite site reading live testnet state and Guardian events directly from Soroban RPC (deployable directly on Vercel).
-- `scripts/` — `setup.sh`, `fund.sh`, `deploy.sh`.
-- `SPIKE.md`, `DECISIONS.md` — Spike findings and architectural decisions.
+- `contracts/ward`: Demo vault holding a real `WUSDC` Stellar Asset Contract (SAC) token with `transfer`, live `tvl()` balance check, rolling-window outflow tracking, guardian-only `pause`, and admin-only `unpause` after hold.
+- `contracts/guardian`: Tripwire registry (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`), watcher allowlist, on-chain re-check logic, hold enforcement, `all_clear`, and contract events.
+- `contracts/oracle`: Demo SEP-40 price feed contract (`base`, `assets`, `decimals`, `resolution`, `price`, `prices`, `lastprice`) matching Reflector's consumer interface.
+- `watcher/`: Node + TypeScript watcher (`npm run watch` and `npm run watch:once`) using `@stellar/stellar-sdk 17.4.0`.
+- `drills/`: Runnable testnet scripts: `oracle-spike.sh`, `drain.sh`, `admin-takeover.sh`, `fake-report.sh`, `all-clear.sh`.
+- `dashboard/`: Static Vite site reading live testnet state, SEP-40 oracle price, and Guardian events directly from Soroban RPC (deployable directly on Vercel).
+- `scripts/`: `setup.sh`, `fund.sh`, `deploy.sh`.
+- `SPIKE.md`, `DECISIONS.md`: Spike findings and architectural decisions.
 
 ## Tests and drills
 
 ```bash
-# Contract unit tests (Ward + Guardian)
+# Contract unit tests (Ward + Guardian + Oracle)
 cargo test
 
 # TypeScript builds
@@ -100,29 +124,31 @@ npm --prefix watcher run build
 npm --prefix dashboard run build
 
 # Live testnet drills (after ./scripts/fund.sh && ./scripts/deploy.sh)
-./drills/fake-report.sh
+./drills/oracle-spike.sh
+./drills/all-clear.sh
 ./drills/drain.sh
 ./drills/all-clear.sh
 ./drills/admin-takeover.sh
+./drills/all-clear.sh
 ```
 
 ## Dashboard
 
-The static dashboard in `dashboard/` reads `dashboard/public/config.json` (contract IDs only, no secrets) and polls Stellar Testnet RPC every 5 seconds for Ward status, hold countdown, tripwires, and live calls with Stellar Expert links.
+The static dashboard in `dashboard/` reads `dashboard/public/config.json` (contract IDs only, no secrets) and polls Stellar Testnet RPC every 5 seconds for Ward status, live `WUSDC` TVL, SEP-40 oracle price, tripwire rules, hold countdown, and live calls with Stellar Expert links.
 
 Deploy to Vercel by setting the project root directory to `dashboard`.
 
 ## What's mocked
 
-This MVP intentionally omits the following and mocks them plainly so judges can verify what is real:
+This MVP intentionally keeps the following mocked so judges can verify what is real:
 
-- **Watcher staking, slashing, and multi-watcher consensus** are **not built**. They are mocked with a single-owner allowlist (`add_watcher` / `remove_watcher`) inside `contracts/guardian`.
-- **Demo Ward asset accounting** tracks `tvl` and user balances internally rather than wrapping an external SAC token contract.
-- **Oracle price tripwire** is on the roadmap and not yet deployed in this MVP.
+- **Watcher staking, slashing, and multi-watcher consensus** are not built. They are mocked with a single-owner allowlist (`add_watcher` / `remove_watcher`) inside `contracts/guardian`.
+- **Oracle price updates** in `contracts/oracle` are pushed by a single admin key (`push_price`) for repeatable testnet drills. The read interface strictly follows SEP-40, so the guardian can point directly at a decentralized feed like Reflector without contract changes.
+- **Asset** is a testnet classic asset (`WUSDC`) issued by a demo account and wrapped with its real Stellar Asset Contract.
 
 ## Roadmap
 
-1. Oracle staleness and price-deviation tripwire (against Reflector-style on-chain price feeds).
+1. Wire `OracleDeviation` and `OracleStale` directly to live Reflector feeds on testnet and mainnet.
 2. Permissionless watcher staking and slashing for spam or invalid reports.
 3. Multi-watcher quorum reporting for non-deterministic or cross-pool rules.
-4. SAC token-backed reference Ward integrations and SDK helpers for Soroban protocols.
+4. SDK helpers and reference integrations for Blend pools and other Soroban protocols.
