@@ -137,7 +137,7 @@ npm --prefix dashboard run build
 `dashboard/` is a read-only multi-page Vite + TypeScript app using `@stellar/stellar-sdk 17.4.0` (no wallet, no private keys, no signing in the browser):
 
 - **`/` (Landing page)**: Terminal hero typing out the real oracle-spike lockdown sequence, YieldBlox motivation with sources, 4-step architecture showing why fake reports are rejected, tripwire specs, verified testnet drill hashes, and a short Rust pause-hook snippet.
-- **`/app` (Live dashboard)**: Top status bar with Ward state (`LIVE`, `LOCKDOWN`, `HOLD` countdown) and click-to-copy contract IDs, live `WUSDC` SAC Treasury balance, SEP-40 `USTRY/USD` oracle price and staleness, Tripwires panel with live last-check status, and a tail-style Calls log polling Soroban RPC every 5 seconds.
+- **`/app` (Live status dashboard)**: Single-column plain-English status view reading real events across `guardian`, `ward`, and `oracle` contracts every 5 seconds. Shows current Ward state (`Ward is live`, `Ward is in lockdown`, or `Hold is over, waiting for all clear`), `WUSDC` protected balance, live `USTRY/USD` oracle price, incident cards in WAT (with folded duplicate hold reports and a `Fake report rejected` badge), live tripwire readings, copyable drill commands, and collapsible contract addresses.
 
 Run it locally:
 

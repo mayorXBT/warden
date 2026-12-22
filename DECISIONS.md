@@ -44,3 +44,12 @@ The web app in `dashboard/` stays framework-free (Vite + TypeScript + `@stellar/
 
 ## 11. Anchoring `getEvents` to `deployLedger`
 Soroban Testnet RPC can return an empty event page (without error) when `startLedger` is too far behind `latestLedger`. `scripts/deploy.sh` now writes `deployLedger` into `dashboard/public/config.json`, and the dashboard queries `getEvents` starting from `deployLedger` with cursor pagination before falling back to recent ledger windows. This ensures the live Calls log reliably surfaces the full drill history.
+
+## 12. Plain-English single-column status page at /app
+The first dashboard iteration exposed raw terminal labels (`calls --tail`, `tw#3`, `10L`), UTC timestamps without labels, and 17 flat rows where duplicate hold reports buried the actual story. It also anchored `OracleDeviation` to the latest historical price timestamp, causing past drill spikes to display as `TRIP` while the Ward was live.
+- Replaced with a single-column (`760px`) plain-English status page reading live events across `guardian`, `ward`, and `oracle` starting at `deployLedger`.
+- Paired `ward`/`guard` lockdown and all-clear events from the same transaction are deduplicated.
+- Events are grouped into incident cards (newest first), with setup transactions collapsed into one `Setup` card and duplicate reports during a hold folded into an expandable summary line.
+- All timestamps are formatted in WAT (`Africa/Lagos`) with an explicit `WAT` label.
+- `OracleDeviation` now anchors its rolling window to the current time so pills reflect only live readings.
+- On RPC errors, the page keeps the last good snapshot and shows its timestamp instead of wiping the screen.
