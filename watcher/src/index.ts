@@ -260,7 +260,7 @@ async function runTick(
         ward: wardId,
         tripwireId: tw.id,
         tripwireKind: tw.kind,
-        detail: `TRIPPED! Submitting guardian.report() — ${detail}`,
+        detail: `TRIPPED! Submitting guardian.report(): ${detail}`,
       });
 
       try {
