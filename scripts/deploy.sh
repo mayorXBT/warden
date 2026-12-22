@@ -206,6 +206,10 @@ update_env "GUARDIAN_CONTRACT_ID" "${GUARDIAN_ID}"
 update_env "ORACLE_CONTRACT_ID" "${ORACLE_ID}"
 update_env "WARD_CONTRACT_ID" "${WARD_ID}"
 
+DEPLOY_LEDGER="$(curl -fsSL -X POST "${STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"getLatestLedger"}' | jq -r '.result.sequence // 0')"
+
 mkdir -p "${REPO_ROOT}/dashboard/public"
 cat > "${REPO_ROOT}/dashboard/public/config.json" <<EOF
 {
@@ -221,7 +225,8 @@ cat > "${REPO_ROOT}/dashboard/public/config.json" <<EOF
   "wardContractId": "${WARD_ID}",
   "adminPublic": "${ADMIN_PUBLIC}",
   "watcherPublic": "${WATCHER_PUBLIC}",
-  "attackerPublic": "${ATTACKER_PUBLIC}"
+  "attackerPublic": "${ATTACKER_PUBLIC}",
+  "deployLedger": ${DEPLOY_LEDGER}
 }
 EOF
 

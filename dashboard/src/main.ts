@@ -22,6 +22,7 @@ interface DashboardConfig {
   guardianContractId: string;
   wardContractId: string;
   adminPublic: string;
+  deployLedger?: number;
 }
 
 interface Tripwire {
@@ -35,23 +36,17 @@ interface Tripwire {
   asset_symbol?: string;
 }
 
-interface WardState {
-  address: string;
-  registeredAdmin: string;
-  currentAdmin: string;
-  inLockdown: boolean;
-  isPaused: boolean;
-  holdUntil: number;
-  tvl: bigint;
-  outflow: bigint;
-  tripwires: Tripwire[];
+interface PriceRecord {
+  price: bigint;
+  timestamp: bigint;
 }
 
 interface CallItem {
   id: string;
   ledger: number;
+  timestamp: string;
   kind: string;
-  badgeClass: string;
+  tagClass: string;
   label: string;
   ward?: string;
   tripwireId?: number;
@@ -64,14 +59,42 @@ function short(addr: string): string {
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
 }
 
-function formatAmount(raw: bigint, decimals = 7, symbol = ""): string {
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function formatAmount(raw: bigint, decimals = 7, fracDigits = 2): string {
+  const neg = raw < 0n;
+  const abs = neg ? -raw : raw;
   const denom = 10n ** BigInt(decimals);
-  const whole = raw / denom;
-  const frac = ((raw < 0n ? -raw : raw) % denom)
+  const whole = abs / denom;
+  const frac = (abs % denom)
     .toString()
     .padStart(decimals, "0")
-    .slice(0, 2);
-  return `${whole.toString()}.${frac}${symbol ? ` ${symbol}` : ""}`;
+    .slice(0, fracDigits);
+  return `${neg ? "-" : ""}${whole.toString()}.${frac}`;
+}
+
+function formatTime(isoOrUnix?: string | number | null): string {
+  if (!isoOrUnix) return "--:--:--";
+  const d =
+    typeof isoOrUnix === "number"
+      ? new Date(isoOrUnix * 1000)
+      : new Date(isoOrUnix);
+  if (Number.isNaN(d.getTime())) return "--:--:--";
+  return d.toISOString().slice(11, 19);
+}
+
+function formatAge(seconds: number): string {
+  if (seconds < 60) return `${seconds}s ago`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) return `${mins}m ${seconds % 60}s ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs}h ${mins % 60}m ago`;
 }
 
 function normalizeVariant(val: unknown): string {
@@ -101,6 +124,22 @@ function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing element #${id}`);
   return node as T;
+}
+
+function wireCopyButton(btn: HTMLButtonElement, fullValue: string): void {
+  const label = short(fullValue);
+  btn.textContent = label;
+  btn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(fullValue);
+      btn.textContent = "Copied";
+      setTimeout(() => {
+        btn.textContent = label;
+      }, 1200);
+    } catch {
+      btn.textContent = label;
+    }
+  };
 }
 
 async function simRead<T>(
@@ -146,65 +185,68 @@ function decodeEvent(ev: rpc.Api.EventResponse): CallItem | null {
       ? Number(topics[3])
       : undefined;
 
-  let valueDesc = "";
+  let valueNote = "";
   try {
     const val = scValToNative(ev.value);
     if (val && typeof val === "object") {
       const obj = val as Record<string, unknown>;
       if (obj.hold_until !== undefined) {
-        valueDesc = `hold until L${String(obj.hold_until)}`;
+        valueNote = `hold until L${String(obj.hold_until)}`;
       } else if (obj.kind !== undefined) {
-        valueDesc = normalizeVariant(obj.kind);
+        valueNote = normalizeVariant(obj.kind);
       }
     }
   } catch {
-    // ignore undecodable value
+    // ignore undecodable payload
   }
 
-  const map: Record<string, { label: string; badgeClass: string; detail: string }> = {
+  const twPrefix = twId ? `tw#${twId} ` : "";
+  const map: Record<string, { label: string; tagClass: string; detail: string }> = {
     lockdown: {
       label: "Lockdown",
-      badgeClass: "badge-danger",
-      detail: `Guardian re-check passed and paused Ward${valueDesc ? ` (${valueDesc})` : ""}`,
+      tagClass: "tag-danger",
+      detail: `${twPrefix}guardian re-check passed, Ward paused${valueNote ? ` (${valueNote})` : ""}`,
     },
     rejected: {
       label: "Rejected",
-      badgeClass: "badge-warn",
-      detail: "Guardian re-check failed: false report rejected",
+      tagClass: "tag-warn",
+      detail: `${twPrefix}fake report rejected after on-chain re-check`,
     },
     dup_ign: {
-      label: "Duplicate ignored",
-      badgeClass: "badge-info",
-      detail: `Ignored while hold active${valueDesc ? ` (${valueDesc})` : ""}`,
+      label: "Ignored",
+      tagClass: "tag-muted",
+      detail: `${twPrefix}duplicate report ignored during hold${valueNote ? ` (${valueNote})` : ""}`,
     },
     all_clr: {
       label: "All clear",
-      badgeClass: "badge-ok",
-      detail: "Admin cleared lockdown after hold expired",
+      tagClass: "tag-accent",
+      detail: "admin cleared lockdown after hold expired",
     },
     tw_added: {
-      label: "Tripwire added",
-      badgeClass: "badge-info",
-      detail: `Registered tripwire${valueDesc ? ` (${valueDesc})` : ""}`,
+      label: "Tripwire",
+      tagClass: "tag-muted",
+      detail: `${twPrefix}registered${valueNote ? ` (${valueNote})` : ""}`,
     },
     ward_reg: {
-      label: "Ward registered",
-      badgeClass: "badge-info",
-      detail: "Ward enrolled with Guardian",
+      label: "Ward reg",
+      tagClass: "tag-muted",
+      detail: "ward enrolled with guardian",
     },
   };
 
   const info = map[name] ?? {
     label: name,
-    badgeClass: "badge-info",
-    detail: "Guardian event",
+    tagClass: "tag-muted",
+    detail: `${twPrefix}guardian event`,
   };
 
+  const evRecord = ev as unknown as { ledgerClosedAt?: string };
   return {
     id: ev.id,
     ledger: ev.ledger,
+    timestamp: formatTime(evRecord.ledgerClosedAt ?? null),
     kind: name,
-    badgeClass: info.badgeClass,
+    tagClass: info.tagClass,
     label: info.label,
     ward,
     tripwireId: twId,
@@ -216,287 +258,404 @@ function decodeEvent(ev: rpc.Api.EventResponse): CallItem | null {
 async function fetchEvents(
   server: rpc.Server,
   guardianId: string,
-  latestLedger: number
+  latestLedger: number,
+  deployLedger?: number
 ): Promise<CallItem[]> {
-  const ranges = [5000, 1500, 200];
-  let events: rpc.Api.EventResponse[] = [];
-  for (const span of ranges) {
+  const candidates: number[] = [];
+  if (deployLedger && deployLedger > 0 && deployLedger <= latestLedger) {
+    candidates.push(deployLedger);
+  }
+  candidates.push(Math.max(1, latestLedger - 1500));
+  candidates.push(Math.max(1, latestLedger - 500));
+
+  let lastErr: unknown = null;
+  for (const startLedger of candidates) {
     try {
-      const res = await server.getEvents({
-        startLedger: Math.max(1, latestLedger - span),
-        filters: [{ type: "contract", contractIds: [guardianId] }],
-        limit: 100,
-      });
-      events = res.events ?? [];
-      break;
-    } catch {
-      // retry with smaller ledger window if RPC retention is shorter
+      const all: CallItem[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 3; page++) {
+        const res = await server.getEvents(
+          cursor
+            ? {
+                cursor,
+                filters: [{ type: "contract", contractIds: [guardianId] }],
+                limit: 100,
+              }
+            : {
+                startLedger,
+                filters: [{ type: "contract", contractIds: [guardianId] }],
+                limit: 100,
+              }
+        );
+        const events = res.events ?? [];
+        for (const ev of events) {
+          const decoded = decodeEvent(ev);
+          if (decoded) all.push(decoded);
+        }
+        if (events.length < 100 || !res.cursor) break;
+        cursor = res.cursor;
+      }
+      if (all.length > 0) {
+        const seen = new Set<string>();
+        return all
+          .filter((item) => {
+            if (seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+          })
+          .sort((a, b) => b.ledger - a.ledger || b.id.localeCompare(a.id));
+      }
+    } catch (err) {
+      lastErr = err;
     }
   }
-  const items: CallItem[] = [];
-  for (const ev of events) {
-    const decoded = decodeEvent(ev);
-    if (decoded) items.push(decoded);
+  if (lastErr) {
+    throw lastErr instanceof Error
+      ? lastErr
+      : new Error("Failed to query Guardian events from RPC");
   }
-  return items.sort((a, b) => b.ledger - a.ledger);
+  return [];
 }
 
-function renderBanner(wards: WardState[], latestLedger: number): void {
-  const banner = el("status-banner");
-  const title = el("status-title");
-  const desc = el("status-desc");
-  const holdBox = el("hold-box");
-  const holdCountdown = el("hold-countdown");
-
-  const locked = wards.filter((w) => w.isPaused || w.inLockdown);
-  if (locked.length > 0) {
-    const first = locked[0];
-    const remaining = Math.max(0, first.holdUntil - latestLedger);
-    banner.className = "banner banner-lockdown";
-    title.textContent = `LOCKDOWN ACTIVE (${locked.length} Ward${locked.length > 1 ? "s" : ""})`;
-    desc.textContent =
-      remaining > 0
-        ? `Ward ${short(first.address)} is paused. All clear is blocked until ledger ${first.holdUntil}.`
-        : `Hold expired at ledger ${first.holdUntil}. Ward admin may now call all_clear.`;
-    holdBox.hidden = false;
-    holdCountdown.textContent =
-      remaining > 0 ? `${remaining} ledgers (~${remaining * 5}s)` : "Ready";
-  } else {
-    banner.className = "banner banner-ok";
-    title.textContent = "All Wards operational";
-    desc.textContent = `Monitoring ${wards.length} registered Ward${wards.length === 1 ? "" : "s"} on Stellar Testnet.`;
-    holdBox.hidden = true;
-  }
-}
-
-function formatTripwireRule(tw: Tripwire): string {
+function formatRule(tw: Tripwire): string {
   if (tw.kind === "VaultDrain") {
-    return `>${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L`;
+    return `outflow > ${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L | hold ${tw.hold_ledgers}L`;
   }
   if (tw.kind === "OracleDeviation") {
     const sym = tw.asset_symbol ?? "ASSET";
-    return `${sym} >${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L`;
+    return `${sym} move > ${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L | hold ${tw.hold_ledgers}L`;
   }
   if (tw.kind === "OracleStale") {
     const sym = tw.asset_symbol ?? "ASSET";
-    return `${sym} stale >${tw.window_ledgers}L (${tw.window_ledgers * 5}s)`;
+    return `${sym} age > ${tw.window_ledgers}L (${tw.window_ledgers * 5}s) | hold ${tw.hold_ledgers}L`;
   }
-  return "Admin mismatch";
+  return `admin != registered | hold ${tw.hold_ledgers}L`;
 }
 
-function renderWards(
-  wards: WardState[],
-  config: DashboardConfig,
-  latestLedger: number
+function setupHeaderChips(config: DashboardConfig): void {
+  const gChip = el("guardian-chip");
+  const wChip = el("ward-chip");
+  gChip.hidden = false;
+  wChip.hidden = false;
+
+  wireCopyButton(el<HTMLButtonElement>("guardian-copy"), config.guardianContractId);
+  const gLink = el<HTMLAnchorElement>("guardian-link");
+  gLink.href = `${config.explorerUrl}/contract/${config.guardianContractId}`;
+
+  wireCopyButton(el<HTMLButtonElement>("ward-copy"), config.wardContractId);
+  const wLink = el<HTMLAnchorElement>("ward-link");
+  wLink.href = `${config.explorerUrl}/contract/${config.wardContractId}`;
+}
+
+function renderStateBar(
+  isPaused: boolean,
+  inLockdown: boolean,
+  holdUntil: number,
+  latestLedger: number,
+  wardId: string
 ): void {
-  const container = el("wards-container");
-  const assetCode = config.assetCode ?? "WUSDC";
-  if (wards.length === 0) {
-    container.innerHTML = `<div class="empty">No Wards registered yet.</div>`;
-    return;
-  }
+  const bar = el("state-bar");
+  const dot = el("state-dot");
+  const title = el("state-title");
+  const sub = el("state-sub");
+  const holdBox = el("hold-box");
+  const holdCountdown = el("hold-countdown");
 
-  container.innerHTML = wards
-    .map((w) => {
-      const locked = w.isPaused || w.inLockdown;
-      const remaining = Math.max(0, w.holdUntil - latestLedger);
-      const badge = locked
-        ? `<span class="badge badge-danger">${remaining > 0 ? `Lockdown · ${remaining}L` : "Lockdown · Ready"}</span>`
-        : `<span class="badge badge-ok">Active</span>`;
+  const locked = isPaused || inLockdown;
+  const remaining = Math.max(0, holdUntil - latestLedger);
 
-      const adminMismatch = w.currentAdmin !== w.registeredAdmin;
-      const twHtml = w.tripwires
-        .map(
-          (tw) => `
-            <div class="tw-item">
-              <span>#${tw.id} ${tw.kind}</span>
-              <span class="muted">${formatTripwireRule(tw)} · hold ${tw.hold_ledgers}L</span>
-            </div>
-          `
-        )
-        .join("");
-
-      return `
-        <article class="ward-card ${locked ? "locked" : ""}">
-          <div class="ward-top">
-            <a class="ward-addr" href="${config.explorerUrl}/contract/${w.address}" target="_blank" rel="noopener noreferrer">
-              ${short(w.address)} ↗
-            </a>
-            ${badge}
-          </div>
-          <div class="kv-row">
-            <div class="kv">
-              <span class="kv-label">TVL (${assetCode})</span>
-              <span class="kv-val">${formatAmount(w.tvl, 7)}</span>
-            </div>
-            <div class="kv">
-              <span class="kv-label">Outflow 10L</span>
-              <span class="kv-val">${formatAmount(w.outflow, 7)}</span>
-            </div>
-            <div class="kv">
-              <span class="kv-label">Admin</span>
-              <span class="kv-val" style="color:${adminMismatch ? "var(--danger)" : "inherit"}">
-                ${adminMismatch ? "CHANGED" : "OK"}
-              </span>
-            </div>
-          </div>
-          <div class="tw-list">${twHtml || '<div class="muted">No tripwires</div>'}</div>
-        </article>
-      `;
-    })
-    .join("");
-}
-
-function renderCalls(calls: CallItem[], config: DashboardConfig): void {
-  const container = el("calls-container");
-  el("calls-count").textContent = `${calls.length} event${calls.length === 1 ? "" : "s"}`;
-  if (calls.length === 0) {
-    container.innerHTML = `<div class="empty">No Guardian events found in the recent ledger window. Run a drill to generate live calls.</div>`;
-    return;
-  }
-
-  container.innerHTML = calls
-    .map(
-      (c) => `
-      <div class="call-item">
-        <div class="call-top">
-          <span class="badge ${c.badgeClass}">${c.label}</span>
-          <a class="ext-link" href="${config.explorerUrl}/tx/${c.txHash}" target="_blank" rel="noopener noreferrer">
-            ${c.txHash.slice(0, 10)}... ↗
-          </a>
-        </div>
-        <div>${c.detail}</div>
-        <div class="call-meta">
-          <span>Ledger ${c.ledger}</span>
-          ${c.tripwireId ? `<span>Tripwire #${c.tripwireId}</span>` : ""}
-          ${c.ward ? `<span>Ward ${short(c.ward)}</span>` : ""}
-        </div>
-      </div>
-    `
-    )
-    .join("");
-}
-
-async function refreshOracle(
-  server: rpc.Server,
-  config: DashboardConfig
-): Promise<void> {
-  const strip = el("oracle-strip");
-  if (!config.oracleContractId) {
-    strip.hidden = true;
-    return;
-  }
-  const sym = config.oracleAssetSymbol ?? "USTRY";
-  strip.hidden = false;
-  el("oracle-title").textContent = `SEP-40 Oracle: ${sym}/USD`;
-  const oLink = el<HTMLAnchorElement>("oracle-link");
-  oLink.href = `${config.explorerUrl}/contract/${config.oracleContractId}`;
-  oLink.textContent = `${short(config.oracleContractId)} ↗`;
-
-  try {
-    const [decimals, last] = await Promise.all([
-      simRead<number>(server, config, config.oracleContractId, "decimals"),
-      simRead<{ price: bigint; timestamp: bigint } | null>(
-        server,
-        config,
-        config.oracleContractId,
-        "lastprice",
-        [encodeOtherAsset(sym)]
-      ),
-    ]);
-    if (!last) {
-      el("oracle-price").textContent = "No price";
-      el("oracle-age").textContent = "n/a";
-      return;
-    }
-    const age = Math.max(0, Math.floor(Date.now() / 1000) - Number(last.timestamp));
-    el("oracle-price").textContent = `$${formatAmount(BigInt(last.price), Number(decimals ?? 14))}`;
-    el("oracle-age").textContent = `${age}s ago`;
-  } catch {
-    el("oracle-price").textContent = "error";
-    el("oracle-age").textContent = "n/a";
+  if (locked && remaining > 0) {
+    bar.className = "state-bar lockdown";
+    dot.className = "status-dot danger pulse";
+    title.textContent = "LOCKDOWN · HOLD ACTIVE";
+    sub.textContent = `Ward ${short(wardId)} is paused. All clear unlocks at ledger ${holdUntil}.`;
+    holdBox.hidden = false;
+    holdCountdown.textContent = `${remaining}L (~${remaining * 5}s)`;
+  } else if (locked) {
+    bar.className = "state-bar hold";
+    dot.className = "status-dot warn pulse";
+    title.textContent = "LOCKDOWN · HOLD EXPIRED";
+    sub.textContent = `Hold ended at ledger ${holdUntil}. Registered Ward admin may call all_clear.`;
+    holdBox.hidden = false;
+    holdCountdown.textContent = "READY";
+  } else {
+    bar.className = "state-bar live";
+    dot.className = "status-dot accent pulse";
+    title.textContent = "LIVE";
+    sub.textContent = `Ward ${short(wardId)} is operational. Guardian is ready to re-check reported trips.`;
+    holdBox.hidden = true;
   }
 }
 
 async function refresh(config: DashboardConfig): Promise<void> {
   const server = new rpc.Server(config.rpcUrl);
+  const pollTime = formatTime(new Date().toISOString());
+  const assetCode = config.assetCode ?? "WUSDC";
+  const oracleSym = config.oracleAssetSymbol ?? "USTRY";
+
+  let latestLedger = 0;
   try {
     const latest = await server.getLatestLedger();
-    el("ledger-badge").textContent = `Ledger ${latest.sequence}`;
-    const gLink = el<HTMLAnchorElement>("guardian-link");
-    gLink.href = `${config.explorerUrl}/contract/${config.guardianContractId}`;
-    gLink.textContent = `Guardian ${short(config.guardianContractId)} ↗`;
+    latestLedger = latest.sequence;
+    el("ledger-badge").textContent = `Ledger ${latestLedger}`;
+    el("last-poll").textContent = `poll ${pollTime}`;
+  } catch (err) {
+    el("state-bar").className = "state-bar error";
+    el("state-dot").className = "status-dot warn";
+    el("state-title").textContent = "RPC ERROR";
+    el("state-sub").textContent = (err as Error).message;
+    return;
+  }
 
-    await refreshOracle(server, config);
+  let tvl = 0n;
+  let outflow = 0n;
+  let isPaused = false;
+  let currentAdmin = "";
+  let registeredAdmin = "";
+  let inLockdown = false;
+  let holdUntil = 0;
+  let tripwires: Tripwire[] = [];
+  let wardLoadOk = false;
 
-    const wardAddresses =
-      (await simRead<string[]>(
+  // 1. Ward & Guardian state
+  try {
+    const [rec, twRaw, tvlRaw, outflowRaw, pausedRaw, adminRaw] = await Promise.all([
+      simRead<Record<string, unknown>>(
         server,
         config,
         config.guardianContractId,
-        "list_wards"
-      )) ?? [];
+        "get_ward",
+        [new Address(config.wardContractId).toScVal()]
+      ),
+      simRead<Record<string, unknown>[]>(
+        server,
+        config,
+        config.guardianContractId,
+        "list_tripwires",
+        [new Address(config.wardContractId).toScVal()]
+      ),
+      simRead<bigint | number>(server, config, config.wardContractId, "tvl"),
+      simRead<bigint | number>(server, config, config.wardContractId, "outflow_in_window", [
+        nativeToScVal(10, { type: "u32" }),
+      ]),
+      simRead<boolean>(server, config, config.wardContractId, "is_paused"),
+      simRead<string>(server, config, config.wardContractId, "admin"),
+    ]);
 
-    const wards: WardState[] = [];
-    for (const addr of wardAddresses) {
-      const [rec, twRaw, tvl, outflow, isPaused, currentAdmin] = await Promise.all([
-        simRead<Record<string, unknown>>(
-          server,
-          config,
-          config.guardianContractId,
-          "get_ward",
-          [new Address(addr).toScVal()]
-        ),
-        simRead<Record<string, unknown>[]>(
-          server,
-          config,
-          config.guardianContractId,
-          "list_tripwires",
-          [new Address(addr).toScVal()]
-        ),
-        simRead<bigint | number>(server, config, addr, "tvl"),
-        simRead<bigint | number>(server, config, addr, "outflow_in_window", [
-          nativeToScVal(10, { type: "u32" }),
-        ]),
-        simRead<boolean>(server, config, addr, "is_paused"),
-        simRead<string>(server, config, addr, "admin"),
-      ]);
+    registeredAdmin = String(rec?.registered_admin ?? "");
+    inLockdown = Boolean(rec?.in_lockdown);
+    holdUntil = Number(rec?.hold_until ?? 0);
+    tvl = BigInt(tvlRaw ?? 0);
+    outflow = BigInt(outflowRaw ?? 0);
+    isPaused = Boolean(pausedRaw);
+    currentAdmin = String(adminRaw ?? "");
+    tripwires = Array.isArray(twRaw)
+      ? twRaw.map((t) => ({
+          id: Number(t.id),
+          kind: normalizeVariant(t.kind),
+          threshold_bps: Number(t.threshold_bps),
+          window_ledgers: Number(t.window_ledgers),
+          hold_ledgers: Number(t.hold_ledgers),
+          enabled: Boolean(t.enabled),
+          oracle: t.oracle ? String(t.oracle) : undefined,
+          asset_symbol: t.asset_symbol ? String(t.asset_symbol) : undefined,
+        }))
+      : [];
+    wardLoadOk = true;
 
-      const tripwires: Tripwire[] = Array.isArray(twRaw)
-        ? twRaw.map((t) => ({
-            id: Number(t.id),
-            kind: normalizeVariant(t.kind),
-            threshold_bps: Number(t.threshold_bps),
-            window_ledgers: Number(t.window_ledgers),
-            hold_ledgers: Number(t.hold_ledgers),
-            enabled: Boolean(t.enabled),
-            oracle: t.oracle ? String(t.oracle) : undefined,
-            asset_symbol: t.asset_symbol ? String(t.asset_symbol) : undefined,
-          }))
-        : [];
+    renderStateBar(isPaused, inLockdown, holdUntil, latestLedger, config.wardContractId);
 
-      wards.push({
-        address: addr,
-        registeredAdmin: String(rec?.registered_admin ?? ""),
-        currentAdmin: String(currentAdmin ?? ""),
-        inLockdown: Boolean(rec?.in_lockdown),
-        isPaused: Boolean(isPaused),
-        holdUntil: Number(rec?.hold_until ?? 0),
-        tvl: BigInt(tvl ?? 0),
-        outflow: BigInt(outflow ?? 0),
-        tripwires,
-      });
-    }
+    const base = tvl + outflow;
+    const outflowPct = base > 0n ? Number((outflow * 10000n) / base) / 100 : 0;
+    const tTag = el("treasury-tag");
+    tTag.className = outflowPct > 20 ? "tag tag-danger" : "tag tag-accent";
+    tTag.textContent = outflowPct > 20 ? "HIGH OUTFLOW" : "SAC LIVE";
+    const tokenLink = config.tokenContractId
+      ? `<a class="tx-link" href="${config.explorerUrl}/contract/${config.tokenContractId}" target="_blank" rel="noopener noreferrer">${short(config.tokenContractId)} &nearr;</a>`
+      : `<span>${escapeHtml(assetCode)}</span>`;
+    el("treasury-body").innerHTML = `
+      <div class="metric-big">${formatAmount(tvl, 7, 2)} <span style="font-size:14px;color:var(--text-secondary)">${escapeHtml(assetCode)}</span></div>
+      <div class="metric-sub">
+        <span>10L outflow: ${formatAmount(outflow, 7, 2)} (${outflowPct.toFixed(2)}%)</span>
+        ${tokenLink}
+      </div>
+    `;
 
-    const calls = await fetchEvents(server, config.guardianContractId, latest.sequence);
-    renderBanner(wards, latest.sequence);
-    renderWards(wards, config, latest.sequence);
-    renderCalls(calls, config);
+    const adminOk = currentAdmin === registeredAdmin;
+    const aTag = el("admin-tag");
+    aTag.className = adminOk ? "tag tag-accent" : "tag tag-danger";
+    aTag.textContent = adminOk ? "OK" : "CHANGED";
+    el("summary-body").innerHTML = `
+      <div class="metric-big" style="font-size:20px">${tripwires.length} <span style="font-size:13px;color:var(--text-secondary)">active tripwires</span></div>
+      <div class="metric-sub">
+        <span>admin: ${escapeHtml(short(currentAdmin))}</span>
+        <span>${isPaused ? `hold L${holdUntil}` : "unlocked"}</span>
+      </div>
+    `;
   } catch (err) {
-    const banner = el("status-banner");
-    banner.className = "banner banner-error";
-    el("status-title").textContent = "RPC error";
-    el("status-desc").textContent = (err as Error).message;
+    el("treasury-tag").className = "tag tag-warn";
+    el("treasury-tag").textContent = "ERROR";
+    el("treasury-body").innerHTML = `<div class="state-msg err" style="padding:4px 0">${escapeHtml((err as Error).message)}</div>`;
+    el("admin-tag").className = "tag tag-warn";
+    el("admin-tag").textContent = "ERROR";
+    el("summary-body").innerHTML = `<div class="state-msg err" style="padding:4px 0">${escapeHtml((err as Error).message)}</div>`;
+    el("tripwires-body").innerHTML = `<div class="state-msg err" style="padding:4px 0">${escapeHtml((err as Error).message)}</div>`;
+  }
+
+  // 2. Oracle SEP-40 panel
+  let oraclePriceAgeSecs: number | null = null;
+  let oracleMovePct = 0;
+  let oracleDecimals = 14;
+  if (!config.oracleContractId) {
+    el("oracle-tag").className = "tag tag-muted";
+    el("oracle-tag").textContent = "EMPTY";
+    el("oracle-body").innerHTML = `<div class="state-msg" style="padding:4px 0">No SEP-40 oracle configured in config.json.</div>`;
+  } else {
+    try {
+      const [decimalsRaw, resolutionRaw, lastRaw, histRaw] = await Promise.all([
+        simRead<number>(server, config, config.oracleContractId, "decimals"),
+        simRead<number>(server, config, config.oracleContractId, "resolution"),
+        simRead<Record<string, unknown> | null>(
+          server,
+          config,
+          config.oracleContractId,
+          "lastprice",
+          [encodeOtherAsset(oracleSym)]
+        ),
+        simRead<Record<string, unknown>[] | null>(
+          server,
+          config,
+          config.oracleContractId,
+          "prices",
+          [encodeOtherAsset(oracleSym), nativeToScVal(20, { type: "u32" })]
+        ),
+      ]);
+      oracleDecimals = Number(decimalsRaw ?? 14);
+      const resolution = Number(resolutionRaw ?? 300);
+      if (!lastRaw) {
+        el("oracle-tag").className = "tag tag-warn";
+        el("oracle-tag").textContent = "EMPTY";
+        el("oracle-body").innerHTML = `<div class="state-msg" style="padding:4px 0">No ${escapeHtml(oracleSym)} price recorded yet.</div>`;
+      } else {
+        const last: PriceRecord = {
+          price: BigInt(lastRaw.price as bigint | number | string),
+          timestamp: BigInt(lastRaw.timestamp as bigint | number | string),
+        };
+        oraclePriceAgeSecs = Math.max(
+          0,
+          Math.floor(Date.now() / 1000) - Number(last.timestamp)
+        );
+        const records: PriceRecord[] = Array.isArray(histRaw)
+          ? histRaw.map((r) => ({
+              price: BigInt(r.price as bigint | number | string),
+              timestamp: BigInt(r.timestamp as bigint | number | string),
+            }))
+          : [];
+        if (records.length >= 2) {
+          const cutoff = last.timestamp > 50n ? last.timestamp - 50n : 0n;
+          for (const r of records) {
+            if (r.price <= 0n || r.timestamp < cutoff) continue;
+            const diff = last.price >= r.price ? last.price - r.price : r.price - last.price;
+            const pct = Number((diff * 10000n) / r.price) / 100;
+            if (pct > oracleMovePct) oracleMovePct = pct;
+          }
+        }
+        const stale = oraclePriceAgeSecs > 60;
+        const oTag = el("oracle-tag");
+        oTag.className = stale ? "tag tag-warn" : "tag tag-accent";
+        oTag.textContent = stale ? "STALE" : "FRESH";
+        el("oracle-body").innerHTML = `
+          <div class="metric-big">$${formatAmount(last.price, oracleDecimals, 2)} <span style="font-size:13px;color:var(--text-secondary)">${escapeHtml(oracleSym)}/USD</span></div>
+          <div class="metric-sub">
+            <span>${formatAge(oraclePriceAgeSecs)} (res ${resolution}s)</span>
+            <a class="tx-link" href="${config.explorerUrl}/contract/${config.oracleContractId}" target="_blank" rel="noopener noreferrer">${short(config.oracleContractId)} &nearr;</a>
+          </div>
+        `;
+      }
+    } catch (err) {
+      el("oracle-tag").className = "tag tag-warn";
+      el("oracle-tag").textContent = "ERROR";
+      el("oracle-body").innerHTML = `<div class="state-msg err" style="padding:4px 0">${escapeHtml((err as Error).message)}</div>`;
+    }
+  }
+
+  // 3. Tripwires panel (with live computed last-check text)
+  if (wardLoadOk) {
+    el("tw-count").textContent = `${tripwires.length} rule${tripwires.length === 1 ? "" : "s"}`;
+    if (tripwires.length === 0) {
+      el("tripwires-body").innerHTML = `<div class="state-msg" style="padding:4px 0">No tripwires registered for this Ward.</div>`;
+    } else {
+      const base = tvl + outflow;
+      const outflowPct = base > 0n ? Number((outflow * 10000n) / base) / 100 : 0;
+      el("tripwires-body").innerHTML = `<div class="tw-stack">${tripwires
+        .map((tw) => {
+          let statusTag = `<span class="tag tag-accent">OK</span>`;
+          let checkText = `checked ${pollTime}`;
+          if (tw.kind === "VaultDrain") {
+            const hot = outflow > 0n && outflow * 10000n > base * BigInt(tw.threshold_bps);
+            statusTag = hot ? `<span class="tag tag-danger">TRIP</span>` : `<span class="tag tag-accent">OK</span>`;
+            checkText = `${outflowPct.toFixed(2)}% vs >${(tw.threshold_bps / 100).toFixed(0)}% · ${pollTime}`;
+          } else if (tw.kind === "AdminChange") {
+            const hot = currentAdmin !== registeredAdmin;
+            statusTag = hot ? `<span class="tag tag-danger">TRIP</span>` : `<span class="tag tag-accent">OK</span>`;
+            checkText = `${hot ? "mismatch" : "matches"} · ${pollTime}`;
+          } else if (tw.kind === "OracleDeviation") {
+            const hot = oracleMovePct > tw.threshold_bps / 100;
+            statusTag = hot ? `<span class="tag tag-danger">TRIP</span>` : `<span class="tag tag-accent">OK</span>`;
+            checkText = `${oracleMovePct.toFixed(2)}% move · ${pollTime}`;
+          } else if (tw.kind === "OracleStale") {
+            const maxSecs = tw.window_ledgers * 5;
+            const hot = oraclePriceAgeSecs === null || oraclePriceAgeSecs > maxSecs;
+            statusTag = hot ? `<span class="tag tag-warn">STALE</span>` : `<span class="tag tag-accent">FRESH</span>`;
+            checkText = `${oraclePriceAgeSecs === null ? "no price" : `${oraclePriceAgeSecs}s / ${maxSecs}s`} · ${pollTime}`;
+          }
+          return `
+            <div class="tw-item-card">
+              <div class="tw-item-top">
+                <span class="tw-item-name">#${tw.id} ${escapeHtml(tw.kind)}</span>
+                ${statusTag}
+              </div>
+              <div class="tw-item-rule">${escapeHtml(formatRule(tw))}</div>
+              <div class="tw-item-check">
+                <span>${escapeHtml(checkText)}</span>
+                <span>L${latestLedger}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join("")}</div>`;
+    }
+  }
+
+  // 4. Calls tail log (live RPC events)
+  try {
+    const calls = await fetchEvents(
+      server,
+      config.guardianContractId,
+      latestLedger,
+      config.deployLedger
+    );
+    el("calls-count").textContent = `${calls.length} event${calls.length === 1 ? "" : "s"}`;
+    if (calls.length === 0) {
+      el("calls-body").innerHTML = `<div class="state-msg">No guardian events in the current RPC retention window (~24h). Run a drill to emit live calls.</div>`;
+    } else {
+      el("calls-body").innerHTML = calls
+        .map(
+          (c) => `
+          <div class="call-row">
+            <span class="call-time">${escapeHtml(c.timestamp)}</span>
+            <span class="call-ledger">L${c.ledger}</span>
+            <span class="call-badge-cell"><span class="tag ${c.tagClass}">${escapeHtml(c.label)}</span></span>
+            <span class="call-detail">${escapeHtml(c.detail)}</span>
+            <a class="call-tx" href="${config.explorerUrl}/tx/${c.txHash}" target="_blank" rel="noopener noreferrer">${c.txHash.slice(0, 8)}... &nearr;</a>
+          </div>
+        `
+        )
+        .join("");
+    }
+  } catch (err) {
+    el("calls-count").textContent = "error";
+    el("calls-body").innerHTML = `<div class="state-msg err">Failed to load calls from RPC: ${escapeHtml((err as Error).message)}</div>`;
   }
 }
 
@@ -507,13 +666,14 @@ async function boot(): Promise<void> {
   }
   const config = (await res.json()) as DashboardConfig;
   if (!config.guardianContractId || !config.wardContractId) {
-    el("status-banner").className = "banner banner-error";
-    el("status-title").textContent = "Contracts not configured";
-    el("status-desc").textContent =
-      "Run scripts/deploy.sh to populate dashboard/public/config.json with testnet contract IDs.";
+    el("state-bar").className = "state-bar error";
+    el("state-title").textContent = "NOT CONFIGURED";
+    el("state-sub").textContent =
+      "Run scripts/deploy.sh to populate dashboard/public/config.json.";
     return;
   }
 
+  setupHeaderChips(config);
   el("refresh-btn").addEventListener("click", () => {
     void refresh(config);
   });
@@ -525,7 +685,8 @@ async function boot(): Promise<void> {
 }
 
 boot().catch((err) => {
-  el("status-banner").className = "banner banner-error";
-  el("status-title").textContent = "Startup error";
-  el("status-desc").textContent = (err as Error).message;
+  el("state-bar").className = "state-bar error";
+  el("state-dot").className = "status-dot warn";
+  el("state-title").textContent = "STARTUP ERROR";
+  el("state-sub").textContent = (err as Error).message;
 });
