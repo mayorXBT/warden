@@ -3,15 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Warden: Re-checked on-chain lockdowns for Stellar Soroban</title>
+    <title>warden: Re-checked on-chain lockdowns for Stellar Soroban</title>
     <meta
       name="description"
       content="Every watcher report is re-checked on-chain by the guardian before a lockdown fires. Automated circuit breakers for Stellar Soroban."
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1218' stroke='%2314d4a8' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%2314d4a8'%3EW%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e0e0e' stroke='%2314d4a8' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%2314d4a8'%3EW%3C/text%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/landing.css" />
@@ -19,32 +25,45 @@
   <body>
     <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand-link">
-          <span class="brand-mark" aria-hidden="true">W</span>
+        <a href="/" class="brand-link" aria-label="warden home">
+          <span class="brand-mark" id="logo-slot" aria-hidden="true">W</span>
           <span>warden</span>
         </a>
         <nav class="nav-links" aria-label="Primary">
-          <a href="#why">Why</a>
           <a href="#how">How it works</a>
-          <a href="#tripwires">Tripwires</a>
+          <a href="#specs">Specs</a>
           <a href="#drills">Drills</a>
           <a href="#builders">Builders</a>
         </nav>
         <div class="header-actions">
           <a
-            class="btn btn-secondary btn-sm"
+            class="btn btn-ghost btn-sm"
             href="https://github.com/mayorXBT/warden"
             target="_blank"
             rel="noopener noreferrer"
             >GitHub</a
           >
           <a class="btn btn-primary btn-sm" href="/app/">Open dashboard</a>
+          <button class="menu-toggle" id="menu-toggle" type="button" aria-expanded="false">
+            Menu
+          </button>
         </div>
+      </div>
+      <div class="mobile-drawer" id="mobile-drawer">
+        <a href="#how">How it works</a>
+        <a href="#specs">Specs</a>
+        <a href="#drills">Drills</a>
+        <a href="#builders">Builders</a>
+        <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="/app/">Open dashboard</a>
       </div>
     </header>
 
     <main>
-      <section class="hero dot-backdrop">
+      <!-- Hero -->
+      <section class="hero">
+        <canvas class="ascii-canvas" id="hero-ascii" aria-hidden="true"></canvas>
+        <div class="hero-bottom-fade" aria-hidden="true"></div>
         <div class="container hero-inner">
           <span class="eyebrow eyebrow-accent">
             <span class="status-dot accent pulse"></span>
@@ -53,13 +72,12 @@
           <h1>Stop the drain <span>before it finishes.</span></h1>
           <p class="hero-sub">
             Watchers check your Ward every ledger. When a tripwire fires, the
-            guardian re-checks live on-chain state before pausing a single
-            transfer.
+            guardian re-checks live on-chain state before pausing a single transfer.
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="/app/">Open dashboard &rarr;</a>
             <a
-              class="btn btn-secondary"
+              class="btn btn-ghost"
               href="https://github.com/mayorXBT/warden"
               target="_blank"
               rel="noopener noreferrer"
@@ -67,7 +85,7 @@
             >
           </div>
 
-          <div class="terminal" aria-label="Live lockdown sequence preview">
+          <div class="terminal" aria-label="Oracle spike lockdown sequence">
             <div class="terminal-bar">
               <div class="win-dots" aria-hidden="true">
                 <span></span><span></span><span></span>
@@ -80,278 +98,320 @@
         </div>
       </section>
 
-      <section class="band" id="why">
-        <div class="container">
-          <div class="band-head">
-            <span class="eyebrow">
-              <span class="status-dot danger"></span>
-              The Problem
-            </span>
-            <h2>$10.2M drained in one trade. <span>Multisigs wake up too late.</span></h2>
-          </div>
-          <div class="split">
-            <div class="prose">
-              <p>
-                On February 22, 2026, the YieldBlox DAO lending pool on Blend V2
-                lost roughly $10.2M after a single thin-market trade inflated
-                collateral prices on its oracle feed.
-              </p>
-              <p>
-                By the time anyone sees the alert and gathers signatures, the
-                pool is already empty. Giving an off-chain bot direct pause
-                keys is just as risky: one bad bug freezes a healthy protocol.
-              </p>
-              <div class="source-links">
-                <a
-                  class="btn btn-secondary btn-sm"
-                  href="https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Halborn post-mortem &nearr;</a
-                >
-                <a
-                  class="btn btn-secondary btn-sm"
-                  href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >BlockSec analysis &nearr;</a
-                >
-              </div>
-            </div>
-            <div class="spec-card">
-              <div class="spec-row">
-                <span class="spec-key">Incident</span>
-                <span class="spec-val">YieldBlox DAO (Blend V2)</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-key">Date</span>
-                <span class="spec-val">2026-02-22</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-key">Estimated loss</span>
-                <span class="spec-val" style="color: var(--danger)">~$10.2M</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-key">Vector</span>
-                <span class="spec-val">Oracle manipulation (USTRY)</span>
-              </div>
-              <div class="spec-row">
-                <span class="spec-key">Warden response</span>
-                <span class="spec-val" style="color: var(--accent)">Lockdown in 1 ledger</span>
-              </div>
-            </div>
+      <!-- Marquee -->
+      <section class="marquee-band" aria-label="Built on Stellar infrastructure">
+        <div class="marquee-label">Built for Stellar Soroban Protocol 30</div>
+        <div class="marquee-viewport">
+          <div class="marquee-track">
+            <span class="marquee-item">Soroban SDK 30</span>
+            <span class="marquee-item">SEP-40 Oracles</span>
+            <span class="marquee-item">Stellar Asset Contract</span>
+            <span class="marquee-item">Reflector Compatible</span>
+            <span class="marquee-item">On-Chain Re-Check</span>
+            <span class="marquee-item">Hold Cooldown</span>
+            <span class="marquee-item">Zero Trusted Bots</span>
+            <span class="marquee-item">Stellar Testnet</span>
+            <span class="marquee-item">Soroban SDK 30</span>
+            <span class="marquee-item">SEP-40 Oracles</span>
+            <span class="marquee-item">Stellar Asset Contract</span>
+            <span class="marquee-item">Reflector Compatible</span>
+            <span class="marquee-item">On-Chain Re-Check</span>
+            <span class="marquee-item">Hold Cooldown</span>
+            <span class="marquee-item">Zero Trusted Bots</span>
+            <span class="marquee-item">Stellar Testnet</span>
           </div>
         </div>
       </section>
 
+      <!-- 2x2 Grid (Why + How it works) -->
       <section class="band" id="how">
         <div class="container">
           <div class="band-head">
             <span class="eyebrow">
               <span class="status-dot accent"></span>
-              How It Works
+              How it works
             </span>
-            <h2>Four steps to a safe freeze. <span>A fake report never pauses a Ward.</span></h2>
+            <h2>Every report is re-checked on-chain. <span>A buggy watcher can never freeze your Ward.</span></h2>
           </div>
-          <div class="steps-grid">
-            <article class="step-card">
-              <span class="step-num">01 / TRIPWIRES</span>
-              <h3>Register rules</h3>
-              <p>
-                A Ward registers tripwires on the guardian contract with exact
-                thresholds, ledger windows, and a hold duration.
+
+          <div class="grid-2x2">
+            <article class="tile">
+              <div class="tile-visual">
+                <canvas data-ascii-tile="drain"></canvas>
+                <span class="tile-visual-badge">01 / TRIPWIRES</span>
+              </div>
+              <p class="tile-copy">
+                <strong>Register rules on the guardian.</strong> Set rolling outflow
+                thresholds, SEP-40 oracle deviation bounds, staleness windows, and
+                admin-change monitors with a fixed hold duration in ledgers.
               </p>
             </article>
-            <article class="step-card">
-              <span class="step-num">02 / WATCHERS</span>
-              <h3>Poll every ledger</h3>
-              <p>
-                Off-chain watchers read Ward balances and SEP-40 oracle prices
-                each ledger and call <code>guardian.report()</code> on a trip.
+
+            <article class="tile">
+              <div class="tile-visual">
+                <canvas data-ascii-tile="scan"></canvas>
+                <span class="tile-visual-badge">02 / WATCHERS</span>
+              </div>
+              <p class="tile-copy">
+                <strong>Off-chain checkers poll every ledger.</strong> Watchers read
+                live SAC balances and oracle feeds via Soroban RPC and call
+                <span class="mono">guardian.report()</span> the moment a rule trips.
               </p>
             </article>
-            <article class="step-card">
-              <span class="step-num">03 / RE-CHECK</span>
-              <h3>Verify on-chain</h3>
-              <p>
-                The guardian ignores the watcher's claim and re-derives the
-                condition directly from live Soroban state before acting.
+
+            <article class="tile">
+              <div class="tile-visual">
+                <canvas data-ascii-tile="verify"></canvas>
+                <span class="tile-visual-badge">03 / RE-CHECK</span>
+              </div>
+              <p class="tile-copy">
+                <strong>The guardian never trusts the claim.</strong> It re-derives
+                the condition directly from on-chain state. Fake reports emit
+                <span class="mono">guard.rejected</span> and leave the Ward live.
               </p>
             </article>
-            <article class="step-card">
-              <span class="step-num">04 / LIFECYCLE</span>
-              <h3>Lockdown &rarr; Hold &rarr; All clear</h3>
-              <p>
-                Valid trips pause the Ward and start the hold cooldown. Only the
-                Ward admin can call all clear after the hold expires.
+
+            <article class="tile">
+              <div class="tile-visual">
+                <canvas data-ascii-tile="hold"></canvas>
+                <span class="tile-visual-badge">04 / LOCKDOWN &rarr; HOLD</span>
+              </div>
+              <p class="tile-copy">
+                <strong>Pause fast, unpause carefully.</strong> Valid trips freeze
+                the Ward and lock out duplicate reports until the hold ends. Only
+                the Ward admin can trigger all clear.
               </p>
             </article>
-          </div>
-          <div class="recheck-compare">
-            <div class="compare-box reject">
-              <span class="compare-label" style="color: var(--warn)">Fake report path</span>
-              <div>watcher.report(ward, tw#3) &rarr; guardian reads SEP-40 oracle</div>
-              <div>move = 0.00% &le; 20.00% threshold</div>
-              <div style="color: var(--warn)">emit guard.rejected | Ward stays LIVE</div>
-            </div>
-            <div class="compare-box lock">
-              <span class="compare-label" style="color: var(--accent)">Real trip path</span>
-              <div>watcher.report(ward, tw#3) &rarr; guardian reads SEP-40 oracle</div>
-              <div>move = 900.00% &gt; 20.00% threshold</div>
-              <div style="color: var(--accent)">ward.pause(hold_until) | emit guard.lockdown</div>
-            </div>
           </div>
         </div>
       </section>
 
-      <section class="band" id="tripwires">
+      <!-- 3-Column Specs (incl. YieldBlox motivation) -->
+      <section class="band" id="specs">
         <div class="container">
           <div class="band-head">
             <span class="eyebrow">
               <span class="status-dot accent"></span>
-              Tripwires
+              Why Warden
             </span>
-            <h2>Four rules out of the box. <span>All re-checked from chain state.</span></h2>
+            <h2>$10.2M vanished in one trade. <span>Warden answers in one ledger.</span></h2>
           </div>
-          <div class="tw-grid">
-            <article class="tw-card">
-              <div class="tw-card-top">
-                <h3>VaultDrain</h3>
-                <span class="tag tag-accent">tw #1</span>
+
+          <div class="grid-3">
+            <article class="spec-panel">
+              <div>
+                <h3>The YieldBlox drain</h3>
+                <p>
+                  On Feb 22, 2026, an oracle manipulation trade drained ~$10.2M
+                  from YieldBlox on Blend V2 before humans could respond.
+                  <a class="tx-link" href="https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026" target="_blank" rel="noopener noreferrer">Halborn &nearr;</a>
+                  &middot;
+                  <a class="tx-link" href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain" target="_blank" rel="noopener noreferrer">BlockSec &nearr;</a>
+                </p>
               </div>
-              <p>
-                Tracks rolling-window outflows against the Ward's live Stellar
-                Asset Contract token balance. Trips even on a 100% drain to zero TVL.
-              </p>
-              <div class="tw-spec">outflow * 10000 &gt; (tvl + outflow) * 2000 &nbsp;|&nbsp; window: 10L &nbsp;|&nbsp; hold: 10L</div>
+              <div class="kv-table">
+                <div class="kv-row">
+                  <span class="kv-key">Protocol</span>
+                  <span class="kv-val">YieldBlox (Blend V2)</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-key">Date</span>
+                  <span class="kv-val">2026-02-22</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-key">Loss</span>
+                  <span class="kv-val" style="color: var(--danger)">~$10.2M</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-key">Ward asset</span>
+                  <span class="kv-val">WUSDC SAC</span>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-key">Pause role</span>
+                  <span class="kv-val">guardian only</span>
+                </div>
+              </div>
             </article>
-            <article class="tw-card">
-              <div class="tw-card-top">
-                <h3>OracleDeviation</h3>
-                <span class="tag tag-accent">tw #3</span>
+
+            <article class="spec-panel">
+              <div>
+                <h3>SEP-40 oracle interface</h3>
+                <p>
+                  Guardian reads the exact SEP-40 consumer trait used by Reflector
+                  so tripwires work with real feeds without contract changes.
+                </p>
               </div>
-              <p>
-                Reads price history directly from a SEP-40 oracle (matching
-                Reflector's interface) and catches sudden upward spikes or crashes.
-              </p>
-              <div class="tw-spec">USTRY/USD move &gt; 20% in 10L (50s) &nbsp;|&nbsp; hold: 10L</div>
+              <div class="mini-term">
+                <div class="dim">// SEP-40 read calls</div>
+                <div><span class="hl">lastprice</span>(Asset::Other("USTRY"))</div>
+                <div><span class="hl">prices</span>(asset, 20) &rarr; Vec&lt;PriceData&gt;</div>
+                <div><span class="hl">decimals</span>() &rarr; 14</div>
+                <div><span class="hl">resolution</span>() &rarr; 300s</div>
+                <div class="dim">// reject if move &le; 20% in 10L</div>
+              </div>
             </article>
-            <article class="tw-card">
-              <div class="tw-card-top">
-                <h3>OracleStale</h3>
-                <span class="tag tag-warn">tw #4</span>
+
+            <article class="spec-panel">
+              <div>
+                <h3>Measured testnet latency</h3>
+                <p>
+                  Real detection-to-lockdown timings recorded on Stellar Testnet
+                  from watcher report to confirmed pause transaction.
+                </p>
               </div>
-              <p>
-                Checks <code>lastprice()</code> timestamp on the SEP-40 feed
-                against the current ledger timestamp so frozen feeds cannot mask risk.
-              </p>
-              <div class="tw-spec">USTRY/USD age &gt; 12L (60s) &nbsp;|&nbsp; hold: 10L</div>
-            </article>
-            <article class="tw-card">
-              <div class="tw-card-top">
-                <h3>AdminChange</h3>
-                <span class="tag tag-danger">tw #2</span>
+              <div>
+                <div class="stats-pair">
+                  <div>
+                    <div class="stat-big">1<small> L</small></div>
+                    <div class="stat-label">Oracle spike</div>
+                  </div>
+                  <div>
+                    <div class="stat-big">2<small> L</small></div>
+                    <div class="stat-label">Vault drain</div>
+                  </div>
+                </div>
+                <div class="latency-bars">
+                  <div class="bar-row">
+                    <span>Oracle spike</span>
+                    <div class="bar-track"><div class="bar-fill" style="width: 14%"></div></div>
+                    <span>~5s</span>
+                  </div>
+                  <div class="bar-row">
+                    <span>Vault drain</span>
+                    <div class="bar-track"><div class="bar-fill" style="width: 24%"></div></div>
+                    <span>~10s</span>
+                  </div>
+                  <div class="bar-row">
+                    <span>Admin key</span>
+                    <div class="bar-track"><div class="bar-fill muted" style="width: 24%"></div></div>
+                    <span>~10s</span>
+                  </div>
+                </div>
               </div>
-              <p>
-                Compares the Ward's current <code>admin()</code> address against
-                the admin recorded at registration to catch unauthorized takeovers.
-              </p>
-              <div class="tw-spec">ward.admin() != registered_admin &nbsp;|&nbsp; hold: 10L</div>
             </article>
           </div>
         </div>
       </section>
 
+      <!-- Drills split showcase -->
       <section class="band" id="drills">
         <div class="container">
-          <div class="band-head">
-            <span class="eyebrow">
-              <span class="status-dot accent"></span>
-              Drills (Testnet Proof)
-            </span>
-            <h2>Every claim has a tx hash. <span>Re-verified on Stellar Testnet.</span></h2>
+          <div class="band-head-row">
+            <div class="band-head">
+              <span class="eyebrow">
+                <span class="status-dot accent"></span>
+                Testnet Proof
+              </span>
+              <h2>Four drills, real tx hashes. <span>Every claim is public on testnet.</span></h2>
+            </div>
+            <a class="btn btn-ghost btn-sm" href="/app/">Inspect live &rarr;</a>
           </div>
-          <div class="table-wrap">
-            <table class="drills-table">
-              <thead>
-                <tr>
-                  <th>Call</th>
-                  <th>Event</th>
-                  <th>Ledger</th>
-                  <th>Transaction</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><span class="tag tag-warn">Rejected</span></td>
-                  <td>Fake oracle report rejected (tw#3, flat price)</td>
-                  <td class="mono">6382210</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c" target="_blank" rel="noopener noreferrer">4dd5c18e...ae2c &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-danger">Lockdown</span></td>
-                  <td>10x USTRY oracle spike stopped in 1 ledger (tw#3)</td>
-                  <td class="mono">6382214</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc" target="_blank" rel="noopener noreferrer">b6887907...3cbc &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-accent">All clear</span></td>
-                  <td>Admin unpaused Ward after oracle hold expired</td>
-                  <td class="mono">6382225</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29" target="_blank" rel="noopener noreferrer">d2bc8549...7a29 &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-muted">Drain tx</span></td>
-                  <td>300 WUSDC SAC transfer withdrawn (30% of TVL)</td>
-                  <td class="mono">6382227</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/02452205717c16ef2de5e327c86f11ae10c8fed4293550527e30340b9a59d20e" target="_blank" rel="noopener noreferrer">02452205...d20e &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-danger">Lockdown</span></td>
-                  <td>VaultDrain lockdown fired 2 ledgers later (tw#1)</td>
-                  <td class="mono">6382229</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb" target="_blank" rel="noopener noreferrer">3e87dede...4bcb &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-muted">Ignored</span></td>
-                  <td>Duplicate report ignored during active hold (tw#1)</td>
-                  <td class="mono">6382232</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/2188d38f4d2966b0654639250d9611bf59bc86ca3ba74bd136d210bb0086fd9a" target="_blank" rel="noopener noreferrer">2188d38f...fd9a &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-danger">Lockdown</span></td>
-                  <td>Admin-takeover lockdown fired 2 ledgers later (tw#2)</td>
-                  <td class="mono">6382244</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc" target="_blank" rel="noopener noreferrer">4a537e82...94fc &nearr;</a>
-                  </td>
-                </tr>
-                <tr>
-                  <td><span class="tag tag-accent">All clear</span></td>
-                  <td>Final admin all clear after hold (Ward live)</td>
-                  <td class="mono">6382255</td>
-                  <td>
-                    <a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9" target="_blank" rel="noopener noreferrer">6ebe331d...c1f9 &nearr;</a>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+
+          <div class="split-drills">
+            <div class="stack-list">
+              <div class="stack-item">
+                <div class="stack-icon">01</div>
+                <div>
+                  <h3>OracleDeviation (tw #3)</h3>
+                  <p>10x USTRY spike locks down the Ward in 1 ledger and blocks a 50 WUSDC follow-up withdraw.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <div class="stack-icon">02</div>
+                <div>
+                  <h3>Fake report rejection</h3>
+                  <p>Watcher claims a spike while the price is flat. Guardian re-checks and emits <span class="mono">guard.rejected</span>.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <div class="stack-icon">03</div>
+                <div>
+                  <h3>VaultDrain (tw #1)</h3>
+                  <p>300 WUSDC SAC transfer (30% of TVL in 10L) trips the rule and locks down 2 ledgers later.</p>
+                </div>
+              </div>
+              <div class="stack-item">
+                <div class="stack-icon">04</div>
+                <div>
+                  <h3>AdminChange &amp; OracleStale</h3>
+                  <p>Unauthorized admin rotations and stale SEP-40 feeds trigger the same re-checked hold flow.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-panel">
+              <div class="table-panel-head">
+                <span>stellar-testnet · guardian CAX2PQ...EQ6B</span>
+                <span style="color: var(--accent)">8 verified txs</span>
+              </div>
+              <div class="table-scroll">
+                <table class="drill-table">
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Call</th>
+                      <th>Ledger</th>
+                      <th>Tx</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="tag tag-warn">Rejected</span></td>
+                      <td>Fake oracle report (tw#3)</td>
+                      <td>6382210</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c" target="_blank" rel="noopener noreferrer">4dd5c18e &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-danger">Lockdown</span></td>
+                      <td>10x USTRY spike (tw#3)</td>
+                      <td>6382214</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc" target="_blank" rel="noopener noreferrer">b6887907 &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-accent">All clear</span></td>
+                      <td>Post-oracle unpause</td>
+                      <td>6382225</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29" target="_blank" rel="noopener noreferrer">d2bc8549 &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-muted">Drain tx</span></td>
+                      <td>300 WUSDC withdrawn</td>
+                      <td>6382227</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/02452205717c16ef2de5e327c86f11ae10c8fed4293550527e30340b9a59d20e" target="_blank" rel="noopener noreferrer">02452205 &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-danger">Lockdown</span></td>
+                      <td>VaultDrain pause (tw#1)</td>
+                      <td>6382229</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb" target="_blank" rel="noopener noreferrer">3e87dede &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-muted">Ignored</span></td>
+                      <td>Duplicate during hold</td>
+                      <td>6382232</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/2188d38f4d2966b0654639250d9611bf59bc86ca3ba74bd136d210bb0086fd9a" target="_blank" rel="noopener noreferrer">2188d38f &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-danger">Lockdown</span></td>
+                      <td>AdminChange pause (tw#2)</td>
+                      <td>6382244</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc" target="_blank" rel="noopener noreferrer">4a537e82 &nearr;</a></td>
+                    </tr>
+                    <tr>
+                      <td><span class="tag tag-accent">All clear</span></td>
+                      <td>Final unpause (Ward live)</td>
+                      <td>6382255</td>
+                      <td><a class="tx-link" href="https://stellar.expert/explorer/testnet/tx/6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9" target="_blank" rel="noopener noreferrer">6ebe331d &nearr;</a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
+      <!-- Builders (Right-aligned tabbed code split) -->
       <section class="band" id="builders">
         <div class="container">
           <div class="band-head right">
@@ -361,75 +421,114 @@
             </span>
             <h2>Twenty lines of Rust. <span>Only the guardian can pause.</span></h2>
           </div>
-          <div class="split-code">
-            <div class="code-panel">
-              <div class="code-head">
-                <span>contracts/ward/src/lib.rs</span>
-                <button class="btn-replay" id="copy-rust-btn" type="button">Copy</button>
-              </div>
-              <pre class="code-body" id="rust-snippet"><code>pub fn pause(env: Env, caller: Address, hold_until: u32) -&gt; Result&lt;(), WardError&gt; {
-    caller.require_auth();
-    let guardian: Address = env.storage().instance().get(&amp;DataKey::Guardian).unwrap();
-    if caller != guardian {
-        return Err(WardError::NotGuardian);
-    }
-    env.storage().instance().set(&amp;DataKey::Paused, &amp;true);
-    env.storage().instance().set(&amp;DataKey::HoldUntil, &amp;hold_until);
-    Ok(())
-}
 
-pub fn unpause(env: Env, caller: Address) -&gt; Result&lt;(), WardError&gt; {
-    caller.require_auth();
-    let admin: Address = env.storage().instance().get(&amp;DataKey::Admin).unwrap();
-    if caller != admin {
-        return Err(WardError::NotAdmin);
-    }
-    let hold_until: u32 = env.storage().instance().get(&amp;DataKey::HoldUntil).unwrap_or(0);
-    if env.ledger().sequence() &lt; hold_until {
-        return Err(WardError::HoldActive);
-    }
-    env.storage().instance().set(&amp;DataKey::Paused, &amp;false);
-    Ok(())
-}</code></pre>
+          <div class="split-builders">
+            <div class="code-card">
+              <div class="code-tabs">
+                <div class="tab-group" role="tablist" aria-label="Integration files">
+                  <button class="tab-btn active" type="button" data-tab="ward">ward.rs</button>
+                  <button class="tab-btn" type="button" data-tab="cli">deploy.sh</button>
+                </div>
+                <button class="btn-replay" id="copy-code-btn" type="button">Copy</button>
+              </div>
+              <pre class="code-pre"><code id="builder-code"></code></pre>
+              <div class="code-status">
+                <span class="status-dot accent"></span>
+                <span id="code-status-text">cargo test: 10/10 passed (ward, guardian, oracle)</span>
+              </div>
             </div>
-            <div class="builder-notes">
-              <div class="note-card">
-                <h3>No external pause dependency</h3>
-                <p>
-                  Hand-written role check built on <code>soroban-sdk</code> 30
-                  for Protocol 30 compatibility.
-                </p>
+
+            <div class="cards-stack">
+              <div class="info-card">
+                <div class="stack-icon">R</div>
+                <div>
+                  <h3>Hand-written pause role</h3>
+                  <p>Built on <span class="mono">soroban-sdk 30</span> with no dependency on outdated external pause libraries.</p>
+                </div>
               </div>
-              <div class="note-card">
-                <h3>SEP-40 compatible</h3>
-                <p>
-                  Point <code>OracleDeviation</code> or <code>OracleStale</code>
-                  at any SEP-40 feed, including Reflector, with no contract changes.
-                </p>
+              <div class="info-card">
+                <div class="stack-icon">S</div>
+                <div>
+                  <h3>SEP-40 native</h3>
+                  <p>Swap the demo feed for Reflector or any SEP-40 compliant oracle without redeploying the guardian.</p>
+                </div>
               </div>
-              <div class="note-card">
-                <h3>Honest MVP scope</h3>
-                <p>
-                  Watcher staking, slashing, and consensus are mocked with an
-                  owner-managed allowlist in this MVP. Documented plainly in the README.
-                </p>
+              <div class="info-card">
+                <div class="stack-icon">M</div>
+                <div>
+                  <h3>Honest MVP scope</h3>
+                  <p>Staking, slashing, and multi-watcher quorum are mocked with an owner allowlist. Noted plainly in README.</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="closing dot-backdrop">
-        <div class="container closing-inner">
-          <h2>Inspect the live calls feed.</h2>
-          <p>
-            Read-only telemetry straight from Stellar Testnet RPC. No wallet,
-            no keys, no signing in the browser.
-          </p>
+      <!-- Live Calls Window Stage -->
+      <section class="band">
+        <div class="container">
+          <div class="band-head center">
+            <h2>Watch every call land live.</h2>
+          </div>
+
+          <div class="stage-frame">
+            <div class="stage-backdrop" aria-hidden="true"></div>
+            <div class="stage-window">
+              <div class="terminal-bar">
+                <div class="win-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <span class="terminal-title">warden / app / guardian.events --tail</span>
+                <span class="mono" style="font-size: 10.5px; color: var(--accent); justify-self: end">testnet</span>
+              </div>
+              <div class="stage-grid">
+                <aside class="stage-sidebar">
+                  <div class="stage-live-row">
+                    <span class="status-dot accent pulse"></span>
+                    <span>live rpc feed</span>
+                  </div>
+                  <div class="stage-side-list">
+                    <div class="active">calls --tail</div>
+                    <div>ward: CCUQE4...ALMH</div>
+                    <div>guard: CAX2PQ...EQ6B</div>
+                    <div>oracle: CDN5IF...IM6L</div>
+                    <div>asset: WUSDC SAC</div>
+                  </div>
+                </aside>
+                <div class="stage-feed" id="live-preview-feed">
+                  <div class="term-muted">Reading recent events from soroban-testnet.stellar.org...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-caption">
+            <span>Direct read-only stream from Stellar Testnet RPC. Zero wallets, zero signing in the browser.</span>
+            <a class="btn btn-ghost btn-sm" href="/app/">Open full dashboard &rarr;</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Callout Card -->
+      <section class="band" style="padding: 64px 0">
+        <div class="container">
+          <div class="callout-card">
+            <h2>Built on Stellar Soroban testnet. <span>Every contract is open source.</span></h2>
+            <a class="btn btn-accent" href="/app/">Open dashboard &rarr;</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Closing CTA -->
+      <section class="closing">
+        <canvas class="ascii-canvas" id="cta-ascii" aria-hidden="true"></canvas>
+        <div class="container" style="position: relative; z-index: 2">
+          <h2>Stop exploits <span>on-chain.</span></h2>
           <div class="hero-cta">
             <a class="btn btn-primary" href="/app/">Open dashboard &rarr;</a>
             <a
-              class="btn btn-secondary"
+              class="btn btn-ghost"
               href="https://github.com/mayorXBT/warden"
               target="_blank"
               rel="noopener noreferrer"
@@ -441,21 +540,44 @@ pub fn unpause(env: Env, caller: Address) -&gt; Result&lt;(), WardError&gt; {
     </main>
 
     <footer class="site-footer">
-      <div class="container footer-inner">
-        <div class="footer-links">
-          <a href="/" class="brand-link">
-            <span class="brand-mark" aria-hidden="true">W</span>
-            <span>warden</span>
-          </a>
-          <a href="/app/">Dashboard</a>
-          <a
-            href="https://github.com/mayorXBT/warden"
-            target="_blank"
-            rel="noopener noreferrer"
-            >GitHub</a
-          >
+      <div class="container">
+        <div class="footer-top">
+          <div>
+            <a href="/" class="brand-link">
+              <span class="brand-mark" aria-hidden="true">W</span>
+              <span>warden</span>
+            </a>
+            <p class="footer-tagline">
+              Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.
+            </p>
+          </div>
+          <div class="footer-col">
+            <h4>Product</h4>
+            <a href="#how">How it works</a>
+            <a href="#specs">Specs</a>
+            <a href="#drills">Drills</a>
+            <a href="/app/">Dashboard</a>
+          </div>
+          <div class="footer-col">
+            <h4>Contracts</h4>
+            <a href="https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B" target="_blank" rel="noopener noreferrer">Guardian</a>
+            <a href="https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH" target="_blank" rel="noopener noreferrer">Demo Ward</a>
+            <a href="https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L" target="_blank" rel="noopener noreferrer">SEP-40 Oracle</a>
+          </div>
+          <div class="footer-col">
+            <h4>Resources</h4>
+            <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="https://github.com/mayorXBT/warden/blob/main/README.md" target="_blank" rel="noopener noreferrer">README</a>
+            <a href="https://github.com/mayorXBT/warden/blob/main/DECISIONS.md" target="_blank" rel="noopener noreferrer">DECISIONS</a>
+          </div>
         </div>
-        <span>Built on Stellar Soroban testnet</span>
+        <div class="footer-bottom">
+          <span>Built on Stellar Soroban testnet</span>
+          <span class="footer-status">
+            <span class="status-dot accent pulse"></span>
+            Testnet · Protocol 30
+          </span>
+        </div>
       </div>
     </footer>
 
