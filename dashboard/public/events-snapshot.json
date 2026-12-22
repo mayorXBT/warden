@@ -1,0 +1,568 @@
+{
+  "capturedAt": "2026-12-22T13:08:34.458Z",
+  "network": "testnet",
+  "deployLedger": 6382190,
+  "latestLedger": 6384251,
+  "contracts": {
+    "guardian": "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B",
+    "ward": "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+    "oracle": "CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L"
+  },
+  "events": [
+    {
+      "id": "0027411331686744064-0000000000",
+      "ledger": 6382198,
+      "closedAt": "2026-12-22T10:17:27Z",
+      "txHash": "47d23426f351e0c7251f9c6cc3feccdcc14e21b0f00a1e5b354ad5632680534c",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "100000000000000",
+        "timestamp": "1797934647"
+      }
+    },
+    {
+      "id": "0027411340276645888-0000000000",
+      "ledger": 6382200,
+      "closedAt": "2026-12-22T10:17:37Z",
+      "txHash": "ae7aa04d1282a05294543d9239ef291fb75c49ff21162b5142a7fbd5a1071f60",
+      "ns": "guard",
+      "name": "ward_reg",
+      "topics": [
+        "guard",
+        "ward_reg",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH"
+      ],
+      "value": {
+        "admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      }
+    },
+    {
+      "id": "0027411344571551744-0000000000",
+      "ledger": 6382201,
+      "closedAt": "2026-12-22T10:17:42Z",
+      "txHash": "538a37fe4d1a5528fa782a82dd84a96db61a739289199e4e3c6ef8498a1ec186",
+      "ns": "guard",
+      "name": "tw_added",
+      "topics": [
+        "guard",
+        "tw_added",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        1
+      ],
+      "value": {
+        "hold_ledgers": 10,
+        "kind": 1,
+        "threshold_bps": 2000,
+        "window_ledgers": 10
+      }
+    },
+    {
+      "id": "0027411348866613248-0000000000",
+      "ledger": 6382202,
+      "closedAt": "2026-12-22T10:17:47Z",
+      "txHash": "c03c1eefc06988a751e8ef12266ac93ce8e86b227234411c5a2a53b912e68c42",
+      "ns": "guard",
+      "name": "tw_added",
+      "topics": [
+        "guard",
+        "tw_added",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        2
+      ],
+      "value": {
+        "hold_ledgers": 10,
+        "kind": 2,
+        "threshold_bps": 0,
+        "window_ledgers": 0
+      }
+    },
+    {
+      "id": "0027411353161547776-0000000000",
+      "ledger": 6382203,
+      "closedAt": "2026-12-22T10:17:52Z",
+      "txHash": "ab3abb3900e958e67963541563715e4148bc360e00ced0d31bf7d4155911c9b7",
+      "ns": "guard",
+      "name": "tw_added",
+      "topics": [
+        "guard",
+        "tw_added",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        3
+      ],
+      "value": {
+        "hold_ledgers": 10,
+        "kind": 3,
+        "threshold_bps": 2000,
+        "window_ledgers": 10
+      }
+    },
+    {
+      "id": "0027411357456502784-0000000000",
+      "ledger": 6382204,
+      "closedAt": "2026-12-22T10:17:57Z",
+      "txHash": "286a70cad83c4b28d227e864307ef12afb8afb6a44f1982f3b81b98aed116c7d",
+      "ns": "guard",
+      "name": "tw_added",
+      "topics": [
+        "guard",
+        "tw_added",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        4
+      ],
+      "value": {
+        "hold_ledgers": 10,
+        "kind": 4,
+        "threshold_bps": 0,
+        "window_ledgers": 12
+      }
+    },
+    {
+      "id": "0027411361751506944-0000000001",
+      "ledger": 6382205,
+      "closedAt": "2026-12-22T10:18:02Z",
+      "txHash": "1563bb64732df8bc32be9fd24ac9e77039bb2072ddd922f13cf3601cb87bf0ed",
+      "ns": "ward",
+      "name": "deposit",
+      "topics": [
+        "ward",
+        "deposit",
+        "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      ],
+      "value": {
+        "amount": "6000000000",
+        "tvl": "6000000000"
+      }
+    },
+    {
+      "id": "0027411366046470144-0000000001",
+      "ledger": 6382206,
+      "closedAt": "2026-12-22T10:18:07Z",
+      "txHash": "241878f165a92816040fe5a788367e671f29a0c8751e6ad7dd19576234a3f17b",
+      "ns": "ward",
+      "name": "deposit",
+      "topics": [
+        "ward",
+        "deposit",
+        "GCMWDFFRH7DTQ63UQNNQVXKHSGDTPAPH2NHCBWHPOCQJAXMLS4TRMX2J"
+      ],
+      "value": {
+        "amount": "4000000000",
+        "tvl": "10000000000"
+      }
+    },
+    {
+      "id": "0027411378931355648-0000000000",
+      "ledger": 6382209,
+      "closedAt": "2026-12-22T10:18:22Z",
+      "txHash": "4c4ac5161933fbddf2abde67225582382a5ec1324b67821b25bd3a4cfb16cb3e",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "100000000000000",
+        "timestamp": "1797934702"
+      }
+    },
+    {
+      "id": "0027411383226290176-0000000000",
+      "ledger": 6382210,
+      "closedAt": "2026-12-22T10:18:27Z",
+      "txHash": "4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c",
+      "ns": "guard",
+      "name": "rejected",
+      "topics": [
+        "guard",
+        "rejected",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        3
+      ],
+      "value": {
+        "ledger": 6382210,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411391816335360-0000000000",
+      "ledger": 6382212,
+      "closedAt": "2026-12-22T10:18:37Z",
+      "txHash": "a847c1abde47f3cc5ed06330d119605cc8751aef44488070b2335891bc2e3073",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "1000000000000000",
+        "timestamp": "1797934717"
+      }
+    },
+    {
+      "id": "0027411400406200320-0000000000",
+      "ledger": 6382214,
+      "closedAt": "2026-12-22T10:18:47Z",
+      "txHash": "b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc",
+      "ns": "ward",
+      "name": "lockdown",
+      "topics": [
+        "ward",
+        "lockdown",
+        "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B"
+      ],
+      "value": {
+        "hold_until": 6382224,
+        "ledger": 6382214
+      }
+    },
+    {
+      "id": "0027411400406200320-0000000001",
+      "ledger": 6382214,
+      "closedAt": "2026-12-22T10:18:47Z",
+      "txHash": "b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc",
+      "ns": "guard",
+      "name": "lockdown",
+      "topics": [
+        "guard",
+        "lockdown",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        3
+      ],
+      "value": {
+        "hold_until": 6382224,
+        "ledger": 6382214,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411447650852864-0000000000",
+      "ledger": 6382225,
+      "closedAt": "2026-12-22T10:19:42Z",
+      "txHash": "d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29",
+      "ns": "ward",
+      "name": "all_clr",
+      "topics": [
+        "ward",
+        "all_clr",
+        "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      ],
+      "value": {
+        "ledger": 6382225
+      }
+    },
+    {
+      "id": "0027411447650852864-0000000001",
+      "ledger": 6382225,
+      "closedAt": "2026-12-22T10:19:42Z",
+      "txHash": "d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29",
+      "ns": "guard",
+      "name": "all_clr",
+      "topics": [
+        "guard",
+        "all_clr",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH"
+      ],
+      "value": {
+        "admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H",
+        "ledger": 6382225
+      }
+    },
+    {
+      "id": "0027411456240791552-0000000001",
+      "ledger": 6382227,
+      "closedAt": "2026-12-22T10:19:52Z",
+      "txHash": "02452205717c16ef2de5e327c86f11ae10c8fed4293550527e30340b9a59d20e",
+      "ns": "ward",
+      "name": "withdraw",
+      "topics": [
+        "ward",
+        "withdraw",
+        "GCMWDFFRH7DTQ63UQNNQVXKHSGDTPAPH2NHCBWHPOCQJAXMLS4TRMX2J"
+      ],
+      "value": {
+        "amount": "3000000000",
+        "ledger": 6382227,
+        "tvl": "7000000000"
+      }
+    },
+    {
+      "id": "0027411464830676992-0000000000",
+      "ledger": 6382229,
+      "closedAt": "2026-12-22T10:20:02Z",
+      "txHash": "3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb",
+      "ns": "ward",
+      "name": "lockdown",
+      "topics": [
+        "ward",
+        "lockdown",
+        "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B"
+      ],
+      "value": {
+        "hold_until": 6382239,
+        "ledger": 6382229
+      }
+    },
+    {
+      "id": "0027411464830676992-0000000001",
+      "ledger": 6382229,
+      "closedAt": "2026-12-22T10:20:02Z",
+      "txHash": "3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb",
+      "ns": "guard",
+      "name": "lockdown",
+      "topics": [
+        "guard",
+        "lockdown",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        1
+      ],
+      "value": {
+        "hold_until": 6382239,
+        "ledger": 6382229,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411469125636096-0000000000",
+      "ledger": 6382230,
+      "closedAt": "2026-12-22T10:20:07Z",
+      "txHash": "062464569be1ae8cb2f6695945d89c0fa0cccfd5d2f3249a727c3440ca3c91cd",
+      "ns": "guard",
+      "name": "dup_ign",
+      "topics": [
+        "guard",
+        "dup_ign",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        3
+      ],
+      "value": {
+        "hold_until": 6382239,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411473420591104-0000000000",
+      "ledger": 6382231,
+      "closedAt": "2026-12-22T10:20:12Z",
+      "txHash": "9d02d01438d630387131b137622ec9a904a671f99e70e69453c01a86711255a2",
+      "ns": "guard",
+      "name": "dup_ign",
+      "topics": [
+        "guard",
+        "dup_ign",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        4
+      ],
+      "value": {
+        "hold_until": 6382239,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411477715636224-0000000000",
+      "ledger": 6382232,
+      "closedAt": "2026-12-22T10:20:17Z",
+      "txHash": "2188d38f4d2966b0654639250d9611bf59bc86ca3ba74bd136d210bb0086fd9a",
+      "ns": "guard",
+      "name": "dup_ign",
+      "topics": [
+        "guard",
+        "dup_ign",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        1
+      ],
+      "value": {
+        "hold_until": 6382239,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411516370305024-0000000000",
+      "ledger": 6382241,
+      "closedAt": "2026-12-22T10:21:02Z",
+      "txHash": "9e2b3242d06e70ecaf601aab7c2eeb75d52175bac9539a7a73368db7f3ae2d15",
+      "ns": "ward",
+      "name": "all_clr",
+      "topics": [
+        "ward",
+        "all_clr",
+        "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      ],
+      "value": {
+        "ledger": 6382241
+      }
+    },
+    {
+      "id": "0027411516370305024-0000000001",
+      "ledger": 6382241,
+      "closedAt": "2026-12-22T10:21:02Z",
+      "txHash": "9e2b3242d06e70ecaf601aab7c2eeb75d52175bac9539a7a73368db7f3ae2d15",
+      "ns": "guard",
+      "name": "all_clr",
+      "topics": [
+        "guard",
+        "all_clr",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH"
+      ],
+      "value": {
+        "admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H",
+        "ledger": 6382241
+      }
+    },
+    {
+      "id": "0027411520665305088-0000000000",
+      "ledger": 6382242,
+      "closedAt": "2026-12-22T10:21:07Z",
+      "txHash": "51de5260fc29f282a902d218803fa29be8aea8a0500710feba60c3be06940af0",
+      "ns": "ward",
+      "name": "admin_ch",
+      "topics": [
+        "ward",
+        "admin_ch",
+        "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      ],
+      "value": {
+        "new_admin": "GCMWDFFRH7DTQ63UQNNQVXKHSGDTPAPH2NHCBWHPOCQJAXMLS4TRMX2J"
+      }
+    },
+    {
+      "id": "0027411529255153664-0000000000",
+      "ledger": 6382244,
+      "closedAt": "2026-12-22T10:21:17Z",
+      "txHash": "4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc",
+      "ns": "ward",
+      "name": "lockdown",
+      "topics": [
+        "ward",
+        "lockdown",
+        "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B"
+      ],
+      "value": {
+        "hold_until": 6382254,
+        "ledger": 6382244
+      }
+    },
+    {
+      "id": "0027411529255153664-0000000001",
+      "ledger": 6382244,
+      "closedAt": "2026-12-22T10:21:17Z",
+      "txHash": "4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc",
+      "ns": "guard",
+      "name": "lockdown",
+      "topics": [
+        "guard",
+        "lockdown",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        2
+      ],
+      "value": {
+        "hold_until": 6382254,
+        "ledger": 6382244,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411533550174208-0000000000",
+      "ledger": 6382245,
+      "closedAt": "2026-12-22T10:21:22Z",
+      "txHash": "a264c99c1dd444a66e1f0d80a957a17d3fc67962caf933a6f1c47938b15971ba",
+      "ns": "guard",
+      "name": "dup_ign",
+      "topics": [
+        "guard",
+        "dup_ign",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        3
+      ],
+      "value": {
+        "hold_until": 6382254,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411537845174272-0000000000",
+      "ledger": 6382246,
+      "closedAt": "2026-12-22T10:21:27Z",
+      "txHash": "a65d9630af795a94917dd492916a66914806d385d38782f63890ac7b55c07e8d",
+      "ns": "guard",
+      "name": "dup_ign",
+      "topics": [
+        "guard",
+        "dup_ign",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
+        4
+      ],
+      "value": {
+        "hold_until": 6382254,
+        "watcher": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M"
+      }
+    },
+    {
+      "id": "0027411542140137472-0000000000",
+      "ledger": 6382247,
+      "closedAt": "2026-12-22T10:21:32Z",
+      "txHash": "516342228bd6acda20079b0afdebd26108f309afdf7954067aaacc2c62fad9f0",
+      "ns": "ward",
+      "name": "admin_ch",
+      "topics": [
+        "ward",
+        "admin_ch",
+        "GCMWDFFRH7DTQ63UQNNQVXKHSGDTPAPH2NHCBWHPOCQJAXMLS4TRMX2J"
+      ],
+      "value": {
+        "new_admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      }
+    },
+    {
+      "id": "0027411576499941376-0000000000",
+      "ledger": 6382255,
+      "closedAt": "2026-12-22T10:22:12Z",
+      "txHash": "6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9",
+      "ns": "ward",
+      "name": "all_clr",
+      "topics": [
+        "ward",
+        "all_clr",
+        "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H"
+      ],
+      "value": {
+        "ledger": 6382255
+      }
+    },
+    {
+      "id": "0027411576499941376-0000000001",
+      "ledger": 6382255,
+      "closedAt": "2026-12-22T10:22:12Z",
+      "txHash": "6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9",
+      "ns": "guard",
+      "name": "all_clr",
+      "topics": [
+        "guard",
+        "all_clr",
+        "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH"
+      ],
+      "value": {
+        "admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H",
+        "ledger": 6382255
+      }
+    }
+  ]
+}

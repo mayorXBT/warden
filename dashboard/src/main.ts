@@ -102,6 +102,7 @@ const WAT_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
 
 let lastGood: CachedSnapshot | null = null;
 let lastSuccessMs: number | null = null;
+let snapshotEvents: RawEvent[] = [];
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -433,8 +434,33 @@ function buildIncidentsAndSetup(
   }
   flushCurrent();
 
+  // Filter out standalone keep-alive oracle heartbeats (flat price updates with no trip/reject/lockdown).
+  let trackPrice = lastPriceBefore;
+  const meaningfulIncidents = rawIncidents.filter((inc) => {
+    const hasNonOracle = inc.events.some(
+      (ev) => !(ev.ns === "oracle" && ev.name === "price")
+    );
+    if (hasNonOracle) {
+      for (const ev of inc.events) {
+        if (ev.ns === "oracle" && ev.name === "price") {
+          trackPrice = BigInt((ev.value?.price as string | number | bigint) ?? 0);
+        }
+      }
+      return true;
+    }
+    let changed = false;
+    for (const ev of inc.events) {
+      const p = BigInt((ev.value?.price as string | number | bigint) ?? 0);
+      if (trackPrice !== null && p !== trackPrice) {
+        changed = true;
+      }
+      trackPrice = p;
+    }
+    return changed;
+  });
+
   // Build plain-English incident cards, tracking price & TVL deltas.
-  const incidents: Incident[] = rawIncidents.map((inc) => {
+  const incidents: Incident[] = meaningfulIncidents.map((inc) => {
     const steps: StepItem[] = [];
     const dupEvents: RawEvent[] = [];
 
@@ -874,13 +900,35 @@ function wireDrillCopyButtons(): void {
   });
 }
 
+async function loadSnapshotEvents(): Promise<RawEvent[]> {
+  try {
+    const res = await fetch("/events-snapshot.json");
+    if (!res.ok) return [];
+    const data = (await res.json()) as { events?: RawEvent[] };
+    return Array.isArray(data.events) ? data.events : [];
+  } catch {
+    return [];
+  }
+}
+
+function mergeEventsByTxHash(live: RawEvent[], snapshot: RawEvent[]): RawEvent[] {
+  const liveTxHashes = new Set(live.map((e) => e.txHash));
+  const merged: RawEvent[] = [...live];
+  for (const ev of snapshot) {
+    if (!liveTxHashes.has(ev.txHash)) {
+      merged.push(ev);
+    }
+  }
+  return merged.sort((a, b) => a.ledger - b.ledger || a.id.localeCompare(b.id));
+}
+
 async function poll(config: DashboardConfig): Promise<void> {
   const server = new rpc.Server(config.rpcUrl);
   const oracleSym = config.oracleAssetSymbol ?? "USTRY";
 
   try {
     const latest = await server.getLatestLedger();
-    const [rec, twRaw, tvlRaw, outflowRaw, pausedRaw, adminRaw, events] =
+    const [rec, twRaw, tvlRaw, outflowRaw, pausedRaw, adminRaw, liveEvents] =
       await Promise.all([
         simRead<Record<string, unknown>>(
           server,
@@ -904,6 +952,8 @@ async function poll(config: DashboardConfig): Promise<void> {
         simRead<string>(server, config, config.wardContractId, "admin"),
         fetchAllEvents(server, config, latest.sequence),
       ]);
+
+    const events = mergeEventsByTxHash(liveEvents, snapshotEvents);
 
     let oracleDecimals = 14;
     let oracleLast: PriceRecord | null = null;
@@ -1001,7 +1051,12 @@ async function boot(): Promise<void> {
   wireDrillCopyButtons();
   startUpdatedTicker();
 
-  const res = await fetch("/config.json");
+  const [res, snap] = await Promise.all([
+    fetch("/config.json"),
+    loadSnapshotEvents(),
+  ]);
+  snapshotEvents = snap;
+
   if (!res.ok) {
     throw new Error("Could not load config.json. Run scripts/deploy.sh first.");
   }
