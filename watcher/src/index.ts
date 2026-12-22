@@ -10,6 +10,7 @@ type CallKind =
   | "rejected"
   | "ignored_hold"
   | "all_clear"
+  | "keepalive"
   | "error";
 
 interface CallEntry {
@@ -304,6 +305,73 @@ async function runTick(
   saveState(config.stateFile, state);
 }
 
+const DEFAULT_BASELINE_PRICE = 100_000_000_000_000n; // $1.00 at 14 decimals
+
+interface KeepAliveTracker {
+  lastPushMs: number;
+  loggedPaused: boolean;
+}
+
+async function maybeKeepAliveOracle(
+  config: WatcherConfig,
+  client: WardenClient,
+  tracker: KeepAliveTracker
+): Promise<void> {
+  if (!config.keepAlive) return;
+  if (!config.oracleContractId || !config.adminSecret) {
+    console.warn(
+      "[watcher] --keep-alive skipped: ORACLE_CONTRACT_ID or ADMIN_SECRET is missing."
+    );
+    return;
+  }
+
+  if (existsSync(config.keepAlivePauseFile)) {
+    if (!tracker.loggedPaused) {
+      tracker.loggedPaused = true;
+      console.log(
+        `[watcher] Oracle keep-alive paused (${config.keepAlivePauseFile} present).`
+      );
+    }
+    return;
+  }
+  tracker.loggedPaused = false;
+
+  const now = Date.now();
+  if (!config.once && now - tracker.lastPushMs < config.keepAliveMs) {
+    return;
+  }
+
+  try {
+    const last = await client.getOracleLastPrice(
+      config.oracleContractId,
+      config.oracleAssetSymbol
+    );
+    const price = last && last.price > 0n ? last.price : DEFAULT_BASELINE_PRICE;
+    const res = await client.invokeOraclePushPrice(
+      config.oracleContractId,
+      config.oracleAssetSymbol,
+      price,
+      config.adminSecret
+    );
+    tracker.lastPushMs = Date.now();
+    logCall(config, {
+      ts: new Date().toISOString(),
+      ledger: res.ledger,
+      kind: "keepalive",
+      detail: `Re-pushed ${config.oracleAssetSymbol}/USD price=${price.toString()}`,
+      txHash: res.txHash,
+    });
+  } catch (err) {
+    const ledger = await client.latestLedger().catch(() => 0);
+    logCall(config, {
+      ts: new Date().toISOString(),
+      ledger,
+      kind: "error",
+      detail: `Oracle keep-alive failed: ${(err as Error).message}`,
+    });
+  }
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
   const client = new WardenClient(
@@ -314,12 +382,17 @@ async function main(): Promise<void> {
   );
   const state = loadState(config.stateFile);
   const seenEventIds = new Set<string>();
+  const keepAliveTracker: KeepAliveTracker = {
+    lastPushMs: 0,
+    loggedPaused: false,
+  };
 
   console.log(
-    `[watcher] Started (watcher=${client.watcherPublic}, guardian=${config.guardianContractId}, once=${config.once})`
+    `[watcher] Started (watcher=${client.watcherPublic}, guardian=${config.guardianContractId}, once=${config.once}, keepAlive=${config.keepAlive})`
   );
 
   if (config.once) {
+    await maybeKeepAliveOracle(config, client, keepAliveTracker);
     await runTick(config, client, state, seenEventIds);
     console.log("[watcher] Single pass complete.");
     return;
@@ -327,6 +400,7 @@ async function main(): Promise<void> {
 
   while (true) {
     try {
+      await maybeKeepAliveOracle(config, client, keepAliveTracker);
       await runTick(config, client, state, seenEventIds);
     } catch (err) {
       console.error(`[watcher] Tick error: ${(err as Error).message}`);

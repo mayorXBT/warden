@@ -278,6 +278,57 @@ export class WardenClient {
     }));
   }
 
+  async invokeOraclePushPrice(
+    oracleId: string,
+    assetSymbol: string,
+    price: bigint,
+    adminSecret: string
+  ): Promise<InvokeResult> {
+    const adminKeypair = Keypair.fromSecret(adminSecret);
+    const account = await this.server.getAccount(adminKeypair.publicKey());
+    const contract = new Contract(oracleId);
+    const tx = new TransactionBuilder(account, {
+      fee: BASE_FEE,
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(
+        contract.call(
+          "push_price",
+          encodeOtherAsset(assetSymbol),
+          nativeToScVal(price, { type: "i128" })
+        )
+      )
+      .setTimeout(60)
+      .build();
+
+    const prepared = await this.server.prepareTransaction(tx);
+    prepared.sign(adminKeypair);
+
+    const sendRes = await this.server.sendTransaction(prepared);
+    if (sendRes.status === "ERROR") {
+      throw new Error(
+        `push_price sendTransaction error: ${JSON.stringify(sendRes.errorResult)}`
+      );
+    }
+
+    const txHash = sendRes.hash;
+    for (let i = 0; i < 30; i++) {
+      const txRes = await this.server.getTransaction(txHash);
+      if (txRes.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return {
+          txHash,
+          ledger: txRes.ledger,
+          returnValue: price.toString(),
+        };
+      }
+      if (txRes.status === rpc.Api.GetTransactionStatus.FAILED) {
+        throw new Error(`push_price transaction ${txHash} failed on-chain`);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error(`Timed out waiting for push_price transaction ${txHash}`);
+  }
+
   async getGuardianEvents(startLedger: number): Promise<rpc.Api.EventResponse[]> {
     const res = await this.server.getEvents({
       startLedger,

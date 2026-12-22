@@ -33,6 +33,12 @@ export interface WatcherConfig {
   explorerUrl: string;
   guardianContractId: string;
   watcherSecret: string;
+  oracleContractId?: string;
+  oracleAssetSymbol: string;
+  adminSecret?: string;
+  keepAlive: boolean;
+  keepAliveMs: number;
+  keepAlivePauseFile: string;
   pollMs: number;
   callsFile: string;
   stateFile: string;
@@ -56,6 +62,10 @@ export function loadConfig(): WatcherConfig {
     process.argv.includes("--once") ||
     process.env.WATCHER_ONCE === "true";
 
+  const keepAlive =
+    process.argv.includes("--keep-alive") ||
+    process.env.WATCHER_KEEPALIVE === "true";
+
   return {
     rpcUrl: process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
     networkPassphrase:
@@ -66,6 +76,16 @@ export function loadConfig(): WatcherConfig {
       "https://stellar.expert/explorer/testnet",
     guardianContractId,
     watcherSecret,
+    oracleContractId: process.env.ORACLE_CONTRACT_ID || undefined,
+    oracleAssetSymbol: process.env.ORACLE_ASSET_SYMBOL ?? "USTRY",
+    adminSecret: process.env.ADMIN_SECRET || undefined,
+    keepAlive,
+    keepAliveMs: Number(process.env.WATCHER_KEEPALIVE_MS ?? "30000"),
+    keepAlivePauseFile: resolve(
+      __dirname,
+      "..",
+      process.env.WATCHER_KEEPALIVE_PAUSE_FILE ?? ".keepalive.pause"
+    ),
     pollMs: Number(process.env.WATCHER_POLL_MS ?? "3000"),
     callsFile: resolve(__dirname, "..", process.env.WATCHER_CALLS_FILE ?? "calls.jsonl"),
     stateFile: resolve(__dirname, "..", process.env.WATCHER_STATE_FILE ?? "state.json"),
