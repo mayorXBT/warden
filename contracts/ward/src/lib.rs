@@ -1,7 +1,7 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Env, Vec,
 };
 
 /// Maximum retention window (in ledgers) for outflow tracking entries.
@@ -37,9 +37,9 @@ pub struct OutflowEntry {
 pub enum DataKey {
     Admin,
     Guardian,
+    Token,
     Paused,
     HoldUntil,
-    Tvl,
     Balance(Address),
     Outflows,
     DefaultWindow,
@@ -94,11 +94,13 @@ pub struct WardContract;
 
 #[contractimpl]
 impl WardContract {
-    /// Initialize the demo Ward with an admin, guardian contract, and default rolling window.
+    /// Initialize the demo Ward with an admin, guardian contract, SAC token address,
+    /// and default rolling outflow window (in ledgers).
     pub fn init(
         env: Env,
         admin: Address,
         guardian: Address,
+        token: Address,
         default_window: u32,
     ) -> Result<(), WardError> {
         if env.storage().instance().has(&DataKey::Admin) {
@@ -109,16 +111,16 @@ impl WardContract {
         let window = if default_window == 0 { 10 } else { default_window };
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Guardian, &guardian);
+        env.storage().instance().set(&DataKey::Token, &token);
         env.storage().instance().set(&DataKey::Paused, &false);
         env.storage().instance().set(&DataKey::HoldUntil, &0u32);
-        env.storage().instance().set(&DataKey::Tvl, &0i128);
         env.storage().instance().set(&DataKey::DefaultWindow, &window);
         let empty: Vec<OutflowEntry> = Vec::new(&env);
         env.storage().persistent().set(&DataKey::Outflows, &empty);
         Ok(())
     }
 
-    /// Deposit funds into the Ward vault (simulated internal ledger accounting).
+    /// Deposit real tokens (SAC `transfer`) into the Ward vault.
     pub fn deposit(env: Env, from: Address, amount: i128) -> Result<i128, WardError> {
         Self::require_init(&env)?;
         if Self::is_paused(env.clone()) {
@@ -129,13 +131,15 @@ impl WardContract {
         }
         from.require_auth();
 
+        let token_addr = Self::token_addr(&env)?;
+        let token_client = token::Client::new(&env, &token_addr);
+        token_client.transfer(&from, &env.current_contract_address(), &amount);
+
         let bal_key = DataKey::Balance(from.clone());
         let old_bal: i128 = env.storage().persistent().get(&bal_key).unwrap_or(0);
-        let new_bal = old_bal + amount;
-        env.storage().persistent().set(&bal_key, &new_bal);
+        env.storage().persistent().set(&bal_key, &(old_bal + amount));
 
-        let new_tvl = Self::tvl(env.clone()) + amount;
-        env.storage().instance().set(&DataKey::Tvl, &new_tvl);
+        let new_tvl = token_client.balance(&env.current_contract_address());
 
         DepositEvent {
             user: from,
@@ -147,7 +151,7 @@ impl WardContract {
         Ok(new_tvl)
     }
 
-    /// Withdraw funds from the Ward vault and record the outflow in the rolling window.
+    /// Withdraw real tokens (SAC `transfer`) from the Ward vault and record the outflow.
     pub fn withdraw(env: Env, to: Address, amount: i128) -> Result<i128, WardError> {
         Self::require_init(&env)?;
         if Self::is_paused(env.clone()) {
@@ -163,15 +167,18 @@ impl WardContract {
         if old_bal < amount {
             return Err(WardError::InsufficientBalance);
         }
-        let current_tvl = Self::tvl(env.clone());
+
+        let token_addr = Self::token_addr(&env)?;
+        let token_client = token::Client::new(&env, &token_addr);
+        let current_tvl = token_client.balance(&env.current_contract_address());
         if current_tvl < amount {
             return Err(WardError::InsufficientTvl);
         }
 
         env.storage().persistent().set(&bal_key, &(old_bal - amount));
-        let new_tvl = current_tvl - amount;
-        env.storage().instance().set(&DataKey::Tvl, &new_tvl);
+        token_client.transfer(&env.current_contract_address(), &to, &amount);
 
+        let new_tvl = token_client.balance(&env.current_contract_address());
         let ledger = env.ledger().sequence();
         Self::record_outflow(&env, ledger, amount);
 
@@ -217,7 +224,7 @@ impl WardContract {
         Ok(())
     }
 
-    /// Clear the lockdown (unpause) the Ward. Only the admin may call this, and only after the hold ends.
+    /// Clear the lockdown (unpause) the Ward. Only the admin may call this, after the hold ends.
     pub fn unpause(env: Env, caller: Address) -> Result<(), WardError> {
         Self::require_init(&env)?;
         caller.require_auth();
@@ -285,12 +292,21 @@ impl WardContract {
         Ok(())
     }
 
-    /// Current total value locked.
+    /// Current total value locked read directly from the vault's SAC token balance.
     pub fn tvl(env: Env) -> i128 {
-        env.storage().instance().get(&DataKey::Tvl).unwrap_or(0)
+        let token_addr: Option<Address> = env.storage().instance().get(&DataKey::Token);
+        match token_addr {
+            Some(addr) => token::Client::new(&env, &addr).balance(&env.current_contract_address()),
+            None => 0,
+        }
     }
 
-    /// Balance of a given account in the demo vault.
+    /// Configured SAC token contract address.
+    pub fn token(env: Env) -> Result<Address, WardError> {
+        Self::token_addr(&env)
+    }
+
+    /// Deposited share balance of a given account in the Ward vault.
     pub fn balance_of(env: Env, user: Address) -> i128 {
         env.storage()
             .persistent()
@@ -369,6 +385,13 @@ impl WardContract {
         Ok(())
     }
 
+    fn token_addr(env: &Env) -> Result<Address, WardError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Token)
+            .ok_or(WardError::NotInitialized)
+    }
+
     fn record_outflow(env: &Env, ledger: u32, amount: i128) {
         let existing: Vec<OutflowEntry> = env
             .storage()
@@ -393,7 +416,6 @@ impl WardContract {
             pruned.push_back(OutflowEntry { ledger, amount });
         }
 
-        // Trim oldest entries if above hard cap.
         while pruned.len() > MAX_OUTFLOW_ENTRIES {
             pruned.remove(0);
         }
@@ -405,78 +427,88 @@ impl WardContract {
 #[cfg(test)]
 mod test {
     use super::*;
-    use soroban_sdk::{testutils::Address as _, testutils::Ledger as _, Env};
+    use soroban_sdk::{testutils::Address as _, testutils::Ledger as _, token, Env};
 
-    fn setup() -> (Env, Address, Address, Address, WardContractClient<'static>) {
+    fn setup() -> (
+        Env,
+        Address,
+        Address,
+        Address,
+        Address,
+        WardContractClient<'static>,
+    ) {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_sequence_number(100);
-        let contract_id = env.register(WardContract, ());
-        let client = WardContractClient::new(&env, &contract_id);
+
         let admin = Address::generate(&env);
         let guardian = Address::generate(&env);
         let user = Address::generate(&env);
-        client.init(&admin, &guardian, &10);
-        (env, admin, guardian, user, client)
+
+        let sac = env.register_stellar_asset_contract_v2(admin.clone());
+        let token_id = sac.address();
+        let sac_admin = token::StellarAssetClient::new(&env, &token_id);
+        sac_admin.mint(&user, &10_000);
+
+        let contract_id = env.register(WardContract, ());
+        let client = WardContractClient::new(&env, &contract_id);
+        client.init(&admin, &guardian, &token_id, &10);
+
+        (env, admin, guardian, user, token_id, client)
     }
 
     #[test]
-    fn deposit_withdraw_and_rolling_window() {
-        let (env, _admin, _guardian, user, client) = setup();
+    fn deposit_withdraw_and_rolling_window_use_real_token_balances() {
+        let (env, _admin, _guardian, user, token_id, client) = setup();
+        let token_client = token::Client::new(&env, &token_id);
+
         client.deposit(&user, &1_000);
         assert_eq!(client.tvl(), 1_000);
         assert_eq!(client.balance_of(&user), 1_000);
+        assert_eq!(token_client.balance(&user), 9_000);
+        assert_eq!(token_client.balance(&client.address), 1_000);
 
         client.withdraw(&user, &150);
         env.ledger().set_sequence_number(105);
         client.withdraw(&user, &100);
         assert_eq!(client.tvl(), 750);
+        assert_eq!(token_client.balance(&user), 9_250);
         assert_eq!(client.outflow_in_window(&10), 250);
 
-        // Advance past first withdrawal's window (111 - 100 = 11 > 10)
         env.ledger().set_sequence_number(111);
         assert_eq!(client.outflow_in_window(&10), 100);
     }
 
     #[test]
     fn pause_only_by_guardian_and_unpause_after_hold() {
-        let (env, admin, guardian, user, client) = setup();
+        let (env, admin, guardian, user, _token_id, client) = setup();
         client.deposit(&user, &500);
 
-        // Random user cannot pause
         assert_eq!(client.try_pause(&user, &120), Err(Ok(WardError::NotGuardian)));
-        // Admin cannot pause either
         assert_eq!(client.try_pause(&admin, &120), Err(Ok(WardError::NotGuardian)));
 
-        // Guardian pauses with hold until ledger 120
         client.pause(&guardian, &120);
         assert!(client.is_paused());
         assert_eq!(client.hold_until(), 120);
 
-        // Withdraw fails while paused
         assert_eq!(client.try_withdraw(&user, &100), Err(Ok(WardError::Paused)));
-
-        // Non-admin cannot unpause
         assert_eq!(client.try_unpause(&guardian), Err(Ok(WardError::NotAdmin)));
 
-        // Admin cannot unpause during hold
         env.ledger().set_sequence_number(119);
         assert_eq!(client.try_unpause(&admin), Err(Ok(WardError::HoldActive)));
 
-        // Admin can unpause at or after hold_until
         env.ledger().set_sequence_number(120);
         client.unpause(&admin);
         assert!(!client.is_paused());
         assert_eq!(client.hold_until(), 0);
 
-        // Withdraw works again
         client.withdraw(&user, &100);
         assert_eq!(client.tvl(), 400);
     }
 
     #[test]
     fn admin_change_updates_admin() {
-        let (env, _admin, _guardian, _user, client) = setup();
+        let (env, _admin, _guardian, _user, _token_id, client) = setup();
         let new_admin = Address::generate(&env);
         client.set_admin(&new_admin);
         assert_eq!(client.admin(), new_admin);
