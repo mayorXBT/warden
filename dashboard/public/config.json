@@ -1,0 +1,11 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "explorerUrl": "https://stellar.expert/explorer/testnet",
+  "guardianContractId": "CD2C6YMA5UMGDNKBFDHR5EOX3CACFKAZ65S52Q44KDAVTPTAP7VENGTQ",
+  "wardContractId": "CDOV6MY5CRKWSOKAMFAFXBR6VUGCWEYMNWL45HS6IHM4X2KITPUHWSTW",
+  "adminPublic": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H",
+  "watcherPublic": "GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M",
+  "attackerPublic": "GCMWDFFRH7DTQ63UQNNQVXKHSGDTPAPH2NHCBWHPOCQJAXMLS4TRMX2J"
+}

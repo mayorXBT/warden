@@ -1,0 +1,32 @@
+# Design Decisions
+
+This document records the key architectural and implementation decisions made while building Warden on Stellar Protocol 30 (Testnet).
+
+## 1. Hand-written pauser role (no OpenZeppelin Stellar contracts)
+OpenZeppelin's Stellar contracts target `soroban-sdk` 28, while this project targets Protocol 30 (`soroban-sdk` 30.0.0 and `stellar-cli` 30.0.1). The pauser/lockdown role is written directly in `contracts/ward` and enforced with `caller.require_auth()` plus an address equality check against the configured `guardian` contract.
+
+## 2. Rejected reports return `ReportOutcome::Rejected` instead of panicking
+When a watcher calls `guardian.report(watcher, ward, tripwire_id)` and the Guardian's on-chain re-check finds that the condition does **not** hold, the contract emits `ReportRejectedEvent` and returns `ReportOutcome::Rejected` rather than reverting.
+- Why: Reverting drops emitted contract events in Soroban. Returning an explicit outcome persists an auditable on-chain record and event visible on Stellar Expert and in the dashboard's live calls feed.
+- Unauthorized callers (non-allowlisted watchers) and missing wards/tripwires still revert with typed errors (`GuardianError::WatcherNotAllowed`, etc.).
+
+## 3. Vault drain formula uses pre-outflow TVL
+The vault drain tripwire evaluates:
+`outflow * 10_000 > (tvl + outflow) * threshold_bps`
+- Why: Using `tvl + outflow` (the pool's TVL before the outflows inside the window) gives an intuitive percentage ("outflow > 20% of TVL") and handles a 100% drain (`tvl == 0`) cleanly without division by zero.
+
+## 4. Duplicate reports during hold are ignored without extending hold
+If a Ward is already in lockdown and `current_ledger < hold_until`, `guardian.report()` emits `DuplicateIgnoredEvent` and returns `ReportOutcome::IgnoredHoldActive`. It does not reset or extend `hold_until` and does not revert.
+
+## 5. `all_clear` requires nested admin authorization
+`guardian.all_clear(ward)` checks that the caller is `registered_admin`, verifies the hold has elapsed (`ledger >= hold_until`), clears Guardian state, and calls `ward.unpause(registered_admin)`. Because `ward.unpause` checks `caller == admin` and `caller.require_auth()`, only the Ward admin can lift the lockdown — the Guardian cannot unilaterally unpause a Ward.
+
+## 6. Simulated internal vault accounting in the demo Ward
+The demo Ward tracks `tvl` and `Balance(Address)` internally instead of wrapping an external SAC token contract.
+- Why: Keeps the MVP demo self-contained, fast to deploy on a fresh testnet setup, and focused on Warden's re-check and lockdown mechanics.
+
+## 7. Watcher allowlist stands in for staking/slashing
+A single-owner allowlist (`add_watcher` / `remove_watcher`) stands in for permissionless staking, slashing, and multi-watcher consensus. This is documented plainly in the README under "What's mocked".
+
+## 8. Contract events use `#[contractevent]` (SDK 30)
+Both contracts use Soroban's typed `#[contractevent]` macro with concise topic prefixes (`ward`, `guard`) so the TypeScript watcher and static dashboard can filter and decode events directly from Soroban RPC `getEvents`.

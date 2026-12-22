@@ -1,0 +1,74 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = resolve(__dirname, "../..");
+
+function loadDotEnv(filePath: string): void {
+  if (!existsSync(filePath)) return;
+  const content = readFileSync(filePath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eqIdx = line.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = line.slice(0, eqIdx).trim();
+    let val = line.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (process.env[key] === undefined) {
+      process.env[key] = val;
+    }
+  }
+}
+
+export interface WatcherConfig {
+  rpcUrl: string;
+  networkPassphrase: string;
+  explorerUrl: string;
+  guardianContractId: string;
+  watcherSecret: string;
+  pollMs: number;
+  callsFile: string;
+  stateFile: string;
+  once: boolean;
+}
+
+export function loadConfig(): WatcherConfig {
+  loadDotEnv(resolve(REPO_ROOT, ".env"));
+
+  const guardianContractId = process.env.GUARDIAN_CONTRACT_ID ?? "";
+  const watcherSecret = process.env.WATCHER_SECRET ?? "";
+
+  if (!guardianContractId) {
+    throw new Error("Missing GUARDIAN_CONTRACT_ID in .env or environment.");
+  }
+  if (!watcherSecret) {
+    throw new Error("Missing WATCHER_SECRET in .env or environment.");
+  }
+
+  const once =
+    process.argv.includes("--once") ||
+    process.env.WATCHER_ONCE === "true";
+
+  return {
+    rpcUrl: process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
+    networkPassphrase:
+      process.env.STELLAR_NETWORK_PASSPHRASE ??
+      "Test SDF Network ; September 2015",
+    explorerUrl:
+      process.env.STELLAR_EXPLORER_URL ??
+      "https://stellar.expert/explorer/testnet",
+    guardianContractId,
+    watcherSecret,
+    pollMs: Number(process.env.WATCHER_POLL_MS ?? "3000"),
+    callsFile: resolve(__dirname, "..", process.env.WATCHER_CALLS_FILE ?? "calls.jsonl"),
+    stateFile: resolve(__dirname, "..", process.env.WATCHER_STATE_FILE ?? "state.json"),
+    once,
+  };
+}

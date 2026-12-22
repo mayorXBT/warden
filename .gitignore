@@ -1,0 +1,30 @@
+# Secrets and environment
+.env
+.env.local
+.env.*.local
+*.key
+*.secret
+
+# Rust / Soroban
+target/
+**/target/
+.soroban/
+
+# Node / Web
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+
+# Runtime logs and local state
+watcher/calls.jsonl
+watcher/calls.json
+watcher/state.json
+deployments.local.json
+.scratch/
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
