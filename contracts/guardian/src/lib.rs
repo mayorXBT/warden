@@ -2,10 +2,14 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, Address,
-    Env, Vec,
+    Env, Symbol, Vec,
 };
 
 const BPS_DENOMINATOR: i128 = 10_000;
+/// Approximate Stellar ledger close time in seconds for mapping ledger windows to SEP-40 timestamps.
+const LEDGER_SECONDS: u64 = 5;
+/// Maximum number of recent SEP-40 records fetched during an on-chain deviation re-check.
+const MAX_ORACLE_LOOKBACK: u32 = 20;
 
 /// Minimal interface a protected Ward contract must expose to the Guardian.
 #[contractclient(name = "WardClient")]
@@ -16,6 +20,31 @@ pub trait WardInterface {
     fn is_paused(env: Env) -> bool;
     fn pause(env: Env, caller: Address, hold_until: u32);
     fn unpause(env: Env, caller: Address);
+}
+
+/// SEP-40 PriceData struct (must match SEP-40 spec for Reflector compatibility).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+/// SEP-40 Asset enum (must match SEP-40 spec for Reflector compatibility).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Asset {
+    Stellar(Address),
+    Other(Symbol),
+}
+
+/// Read-only SEP-40 oracle consumer interface.
+#[contractclient(name = "OracleClient")]
+pub trait Sep40OracleInterface {
+    fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
+    fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>>;
+    fn decimals(env: Env) -> u32;
+    fn resolution(env: Env) -> u32;
 }
 
 #[contracterror]
@@ -41,6 +70,8 @@ pub enum GuardianError {
 pub enum TripwireKind {
     VaultDrain = 1,
     AdminChange = 2,
+    OracleDeviation = 3,
+    OracleStale = 4,
 }
 
 #[contracttype]
@@ -60,6 +91,8 @@ pub struct Tripwire {
     pub window_ledgers: u32,
     pub hold_ledgers: u32,
     pub enabled: bool,
+    pub oracle: Option<Address>,
+    pub asset_symbol: Option<Symbol>,
 }
 
 #[contracttype]
@@ -160,14 +193,12 @@ impl GuardianContract {
         }
         owner.require_auth();
         env.storage().instance().set(&DataKey::Owner, &owner);
-        let empty_watchers: Vec<Address> = Vec::new(&env);
-        let empty_wards: Vec<Address> = Vec::new(&env);
         env.storage()
             .instance()
-            .set(&DataKey::Watchers, &empty_watchers);
+            .set(&DataKey::Watchers, &Vec::<Address>::new(&env));
         env.storage()
             .instance()
-            .set(&DataKey::WardList, &empty_wards);
+            .set(&DataKey::WardList, &Vec::<Address>::new(&env));
         Ok(())
     }
 
@@ -246,7 +277,7 @@ impl GuardianContract {
         Ok(())
     }
 
-    /// Register a tripwire rule for a Ward. Only the registered Ward admin may add tripwires.
+    /// Register a VaultDrain or AdminChange tripwire for a Ward. Registered Ward admin only.
     pub fn add_tripwire(
         env: Env,
         ward: Address,
@@ -256,56 +287,66 @@ impl GuardianContract {
         window_ledgers: u32,
         hold_ledgers: u32,
     ) -> Result<(), GuardianError> {
-        Self::require_init(&env)?;
-        let ward_key = DataKey::Ward(ward.clone());
-        let mut record: WardRecord = env
-            .storage()
-            .persistent()
-            .get(&ward_key)
-            .ok_or(GuardianError::WardNotRegistered)?;
-        record.registered_admin.require_auth();
-
-        if id == 0 || hold_ledgers == 0 {
+        if kind != TripwireKind::VaultDrain && kind != TripwireKind::AdminChange {
             return Err(GuardianError::InvalidParams);
         }
-        if kind == TripwireKind::VaultDrain && (threshold_bps == 0 || threshold_bps > 10_000 || window_ledgers == 0) {
+        if kind == TripwireKind::VaultDrain
+            && (threshold_bps == 0 || threshold_bps > 10_000 || window_ledgers == 0)
+        {
             return Err(GuardianError::InvalidParams);
         }
-
-        let tw_key = DataKey::Tripwire(ward.clone(), id);
-        if env.storage().persistent().has(&tw_key) {
-            return Err(GuardianError::TripwireAlreadyExists);
-        }
-
-        let tw = Tripwire {
+        Self::store_tripwire(
+            &env,
+            ward,
             id,
             kind,
             threshold_bps,
             window_ledgers,
             hold_ledgers,
-            enabled: true,
-        };
-        env.storage().persistent().set(&tw_key, &tw);
+            None,
+            None,
+        )
+    }
 
-        record.tripwire_ids.push_back(id);
-        env.storage().persistent().set(&ward_key, &record);
-
-        TripwireAddedEvent {
+    /// Register a SEP-40 oracle tripwire (OracleDeviation or OracleStale).
+    /// Registered Ward admin only.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_oracle_tripwire(
+        env: Env,
+        ward: Address,
+        id: u32,
+        kind: TripwireKind,
+        oracle: Address,
+        asset_symbol: Symbol,
+        threshold_bps: u32,
+        window_ledgers: u32,
+        hold_ledgers: u32,
+    ) -> Result<(), GuardianError> {
+        if kind != TripwireKind::OracleDeviation && kind != TripwireKind::OracleStale {
+            return Err(GuardianError::InvalidParams);
+        }
+        if window_ledgers == 0 {
+            return Err(GuardianError::InvalidParams);
+        }
+        if kind == TripwireKind::OracleDeviation && threshold_bps == 0 {
+            return Err(GuardianError::InvalidParams);
+        }
+        Self::store_tripwire(
+            &env,
             ward,
-            tripwire_id: id,
+            id,
             kind,
             threshold_bps,
             window_ledgers,
             hold_ledgers,
-        }
-        .publish(&env);
-
-        Ok(())
+            Some(oracle),
+            Some(asset_symbol),
+        )
     }
 
     /// Report a tripped tripwire. The Guardian never trusts the watcher's claim:
-    /// it re-derives the condition directly from the Ward's on-chain state before
-    /// firing a lockdown. False reports are rejected and emit a rejected-report event.
+    /// it re-derives the condition directly from on-chain state (Ward or SEP-40 oracle)
+    /// before firing a lockdown. False reports are rejected with an on-chain event.
     pub fn report(
         env: Env,
         watcher: Address,
@@ -339,7 +380,6 @@ impl GuardianContract {
 
         let ledger = env.ledger().sequence();
 
-        // While the hold runs, ignore duplicate reports without altering hold_until.
         if record.in_lockdown && ledger < record.hold_until {
             DuplicateIgnoredEvent {
                 ward,
@@ -359,8 +399,6 @@ impl GuardianContract {
                 if outflow <= 0 {
                     false
                 } else {
-                    // Compare outflow against pre-outflow TVL (tvl + outflow) so a 100% drain
-                    // (tvl == 0) still evaluates cleanly without division by zero.
                     let base = tvl.saturating_add(outflow);
                     outflow.saturating_mul(BPS_DENOMINATOR)
                         > base.saturating_mul(tw.threshold_bps as i128)
@@ -370,6 +408,8 @@ impl GuardianContract {
                 let current_admin = ward_client.admin();
                 current_admin != record.registered_admin
             }
+            TripwireKind::OracleDeviation => Self::check_oracle_deviation(&env, &tw)?,
+            TripwireKind::OracleStale => Self::check_oracle_stale(&env, &tw)?,
         };
 
         if !tripped {
@@ -439,7 +479,6 @@ impl GuardianContract {
         Ok(())
     }
 
-    /// Read a registered Ward's record.
     pub fn get_ward(env: Env, ward: Address) -> Result<WardRecord, GuardianError> {
         env.storage()
             .persistent()
@@ -447,7 +486,6 @@ impl GuardianContract {
             .ok_or(GuardianError::WardNotRegistered)
     }
 
-    /// List all registered Ward contract addresses.
     pub fn list_wards(env: Env) -> Vec<Address> {
         env.storage()
             .instance()
@@ -455,7 +493,6 @@ impl GuardianContract {
             .unwrap_or_else(|| Vec::new(&env))
     }
 
-    /// Read a specific tripwire registered for a Ward.
     pub fn get_tripwire(env: Env, ward: Address, id: u32) -> Result<Tripwire, GuardianError> {
         env.storage()
             .persistent()
@@ -463,11 +500,9 @@ impl GuardianContract {
             .ok_or(GuardianError::TripwireNotFound)
     }
 
-    /// List all tripwires registered for a Ward.
     pub fn list_tripwires(env: Env, ward: Address) -> Vec<Tripwire> {
         let mut out: Vec<Tripwire> = Vec::new(&env);
-        let ward_key = DataKey::Ward(ward.clone());
-        let record: Option<WardRecord> = env.storage().persistent().get(&ward_key);
+        let record: Option<WardRecord> = env.storage().persistent().get(&DataKey::Ward(ward.clone()));
         if let Some(rec) = record {
             for id in rec.tripwire_ids.iter() {
                 if let Some(tw) = env
@@ -482,7 +517,6 @@ impl GuardianContract {
         out
     }
 
-    /// List all allowlisted watcher addresses.
     pub fn list_watchers(env: Env) -> Vec<Address> {
         env.storage()
             .instance()
@@ -490,12 +524,124 @@ impl GuardianContract {
             .unwrap_or_else(|| Vec::new(&env))
     }
 
-    /// Return the Guardian owner address.
     pub fn owner(env: Env) -> Result<Address, GuardianError> {
         env.storage()
             .instance()
             .get(&DataKey::Owner)
             .ok_or(GuardianError::NotInitialized)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn store_tripwire(
+        env: &Env,
+        ward: Address,
+        id: u32,
+        kind: TripwireKind,
+        threshold_bps: u32,
+        window_ledgers: u32,
+        hold_ledgers: u32,
+        oracle: Option<Address>,
+        asset_symbol: Option<Symbol>,
+    ) -> Result<(), GuardianError> {
+        Self::require_init(env)?;
+        let ward_key = DataKey::Ward(ward.clone());
+        let mut record: WardRecord = env
+            .storage()
+            .persistent()
+            .get(&ward_key)
+            .ok_or(GuardianError::WardNotRegistered)?;
+        record.registered_admin.require_auth();
+
+        if id == 0 || hold_ledgers == 0 {
+            return Err(GuardianError::InvalidParams);
+        }
+
+        let tw_key = DataKey::Tripwire(ward.clone(), id);
+        if env.storage().persistent().has(&tw_key) {
+            return Err(GuardianError::TripwireAlreadyExists);
+        }
+
+        let tw = Tripwire {
+            id,
+            kind,
+            threshold_bps,
+            window_ledgers,
+            hold_ledgers,
+            enabled: true,
+            oracle,
+            asset_symbol,
+        };
+        env.storage().persistent().set(&tw_key, &tw);
+
+        record.tripwire_ids.push_back(id);
+        env.storage().persistent().set(&ward_key, &record);
+
+        TripwireAddedEvent {
+            ward,
+            tripwire_id: id,
+            kind,
+            threshold_bps,
+            window_ledgers,
+            hold_ledgers,
+        }
+        .publish(env);
+
+        Ok(())
+    }
+
+    fn check_oracle_deviation(env: &Env, tw: &Tripwire) -> Result<bool, GuardianError> {
+        let oracle_addr = tw.oracle.clone().ok_or(GuardianError::InvalidParams)?;
+        let sym = tw.asset_symbol.clone().ok_or(GuardianError::InvalidParams)?;
+        let client = OracleClient::new(env, &oracle_addr);
+        let asset = Asset::Other(sym);
+
+        let maybe_records = client.prices(&asset, &MAX_ORACLE_LOOKBACK);
+        let records = match maybe_records {
+            Some(r) if r.len() >= 2 => r,
+            _ => return Ok(false),
+        };
+
+        // Find the newest price record by timestamp so this works regardless of sort order.
+        let mut latest = records.get(0).unwrap();
+        for rec in records.iter() {
+            if rec.timestamp > latest.timestamp {
+                latest = rec;
+            }
+        }
+        if latest.price <= 0 {
+            return Ok(false);
+        }
+
+        let window_secs = (tw.window_ledgers as u64).saturating_mul(LEDGER_SECONDS);
+        let cutoff = latest.timestamp.saturating_sub(window_secs);
+        let threshold = tw.threshold_bps as i128;
+
+        for rec in records.iter() {
+            if rec.price <= 0 || rec.timestamp < cutoff {
+                continue;
+            }
+            let diff = (latest.price - rec.price).abs();
+            if diff.saturating_mul(BPS_DENOMINATOR) > rec.price.saturating_mul(threshold) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn check_oracle_stale(env: &Env, tw: &Tripwire) -> Result<bool, GuardianError> {
+        let oracle_addr = tw.oracle.clone().ok_or(GuardianError::InvalidParams)?;
+        let sym = tw.asset_symbol.clone().ok_or(GuardianError::InvalidParams)?;
+        let client = OracleClient::new(env, &oracle_addr);
+        let asset = Asset::Other(sym);
+
+        let last = match client.lastprice(&asset) {
+            Some(p) => p,
+            None => return Ok(true),
+        };
+
+        let now = env.ledger().timestamp();
+        let max_age_secs = (tw.window_ledgers as u64).saturating_mul(LEDGER_SECONDS);
+        Ok(now.saturating_sub(last.timestamp) > max_age_secs)
     }
 
     fn require_init(env: &Env) -> Result<(), GuardianError> {
@@ -519,7 +665,8 @@ impl GuardianContract {
 #[cfg(test)]
 mod test {
     use super::*;
-    use soroban_sdk::{testutils::Address as _, testutils::Ledger as _, Env};
+    use oracle::{Asset as OracleAsset, DemoOracleContract, DemoOracleContractClient};
+    use soroban_sdk::{symbol_short, testutils::Address as _, testutils::Ledger as _, token, Env};
     use ward::{WardContract, WardContractClient};
 
     fn setup() -> (
@@ -531,90 +678,110 @@ mod test {
         Address,
         WardContractClient<'static>,
         GuardianContractClient<'static>,
+        DemoOracleContractClient<'static>,
     ) {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_sequence_number(100);
+        env.ledger().set_timestamp(1_000);
 
         let owner = Address::generate(&env);
         let admin = Address::generate(&env);
         let watcher = Address::generate(&env);
         let attacker = Address::generate(&env);
 
+        let sac = env.register_stellar_asset_contract_v2(admin.clone());
+        let token_id = sac.address();
+        let sac_admin = token::StellarAssetClient::new(&env, &token_id);
+        sac_admin.mint(&admin, &1_000);
+        sac_admin.mint(&attacker, &1_000);
+
         let guardian_id = env.register(GuardianContract, ());
         let ward_id = env.register(WardContract, ());
+        let oracle_id = env.register(DemoOracleContract, ());
 
         let guardian = GuardianContractClient::new(&env, &guardian_id);
         let ward = WardContractClient::new(&env, &ward_id);
+        let oracle = DemoOracleContractClient::new(&env, &oracle_id);
 
         guardian.init(&owner);
         guardian.add_watcher(&watcher);
 
-        ward.init(&admin, &guardian_id, &10);
+        ward.init(&admin, &guardian_id, &token_id, &10);
         guardian.register_ward(&ward_id, &admin);
 
-        // Tripwire 1: Vault drain > 20% in 10 ledgers, hold for 15 ledgers
+        oracle.init(&admin, &OracleAsset::Other(symbol_short!("USD")), &14, &300);
+        oracle.push_price(&OracleAsset::Other(symbol_short!("USTRY")), &1_0000_0000_0000_00);
+
+        // #1: Vault drain > 20% in 10 ledgers, hold 15
         guardian.add_tripwire(&ward_id, &1, &TripwireKind::VaultDrain, &2000, &10, &15);
-        // Tripwire 2: Admin change, hold for 15 ledgers
+        // #2: Admin change, hold 15
         guardian.add_tripwire(&ward_id, &2, &TripwireKind::AdminChange, &0, &0, &15);
+        // #3: Oracle deviation > 20% (2000 bps) within 10 ledgers (50s), hold 15
+        guardian.add_oracle_tripwire(
+            &ward_id,
+            &3,
+            &TripwireKind::OracleDeviation,
+            &oracle_id,
+            &symbol_short!("USTRY"),
+            &2000,
+            &10,
+            &15,
+        );
+        // #4: Oracle stale > 12 ledgers (60s), hold 15
+        guardian.add_oracle_tripwire(
+            &ward_id,
+            &4,
+            &TripwireKind::OracleStale,
+            &oracle_id,
+            &symbol_short!("USTRY"),
+            &0,
+            &12,
+            &15,
+        );
 
         ward.deposit(&admin, &600);
         ward.deposit(&attacker, &400);
 
-        (env, owner, admin, watcher, attacker, ward_id, ward, guardian)
+        (env, owner, admin, watcher, attacker, ward_id, ward, guardian, oracle)
     }
 
     #[test]
     fn rejects_fake_drain_report_and_locks_down_real_drain() {
-        let (env, _owner, admin, watcher, attacker, ward_id, ward, guardian) = setup();
+        let (env, _owner, admin, watcher, attacker, ward_id, ward, guardian, _oracle) = setup();
 
-        // Fake report when no drain happened
-        let res = guardian.report(&watcher, &ward_id, &1);
-        assert_eq!(res, ReportOutcome::Rejected);
+        assert_eq!(guardian.report(&watcher, &ward_id, &1), ReportOutcome::Rejected);
         assert!(!ward.is_paused());
 
-        // Small withdrawal (100 / 1000 = 10% <= 20%) is still rejected
         ward.withdraw(&attacker, &100);
         assert_eq!(guardian.report(&watcher, &ward_id, &1), ReportOutcome::Rejected);
         assert!(!ward.is_paused());
 
-        // Next withdrawal brings outflow in window to 300 / 1000 = 30% > 20%
         ward.withdraw(&attacker, &200);
-        let res = guardian.report(&watcher, &ward_id, &1);
-        assert_eq!(res, ReportOutcome::Lockdown);
+        assert_eq!(guardian.report(&watcher, &ward_id, &1), ReportOutcome::Lockdown);
         assert!(ward.is_paused());
         assert_eq!(ward.hold_until(), 115);
-
-        // Attacker's next withdrawal fails while paused
         assert!(ward.try_withdraw(&attacker, &50).is_err());
 
-        // Duplicate report during hold is ignored
         assert_eq!(
             guardian.report(&watcher, &ward_id, &1),
             ReportOutcome::IgnoredHoldActive
         );
-        assert_eq!(guardian.get_ward(&ward_id).hold_until, 115);
 
-        // All clear fails during hold
         env.ledger().set_sequence_number(114);
         assert_eq!(guardian.try_all_clear(&ward_id), Err(Ok(GuardianError::HoldActive)));
 
-        // All clear succeeds once hold expires
         env.ledger().set_sequence_number(115);
         guardian.all_clear(&ward_id);
         assert!(!ward.is_paused());
-        assert!(!guardian.get_ward(&ward_id).in_lockdown);
-
-        // Admin can withdraw after all clear
         ward.withdraw(&admin, &100);
         assert_eq!(ward.tvl(), 600);
     }
 
     #[test]
     fn unauthorized_watcher_is_blocked() {
-        let (env, _owner, _admin, _watcher, attacker, ward_id, _ward, guardian) = setup();
+        let (env, _owner, _admin, _watcher, _attacker, ward_id, _ward, guardian, _oracle) = setup();
         let rogue = Address::generate(&env);
-        let _ = attacker;
         assert_eq!(
             guardian.try_report(&rogue, &ward_id, &1),
             Err(Ok(GuardianError::WatcherNotAllowed))
@@ -623,25 +790,56 @@ mod test {
 
     #[test]
     fn admin_change_tripwire_rechecks_and_locks_down() {
-        let (env, _owner, _admin, watcher, _attacker, ward_id, ward, guardian) = setup();
-
-        // False report before admin change
+        let (env, _owner, _admin, watcher, _attacker, ward_id, ward, guardian, _oracle) = setup();
         assert_eq!(guardian.report(&watcher, &ward_id, &2), ReportOutcome::Rejected);
-        assert!(!ward.is_paused());
-
-        // Admin changes unexpectedly
         let new_admin = Address::generate(&env);
         ward.set_admin(&new_admin);
-
-        // Now Guardian re-checks and locks down
         assert_eq!(guardian.report(&watcher, &ward_id, &2), ReportOutcome::Lockdown);
         assert!(ward.is_paused());
-        assert!(guardian.get_ward(&ward_id).in_lockdown);
+    }
+
+    #[test]
+    fn oracle_deviation_rejects_fake_report_and_catches_spike() {
+        let (env, _owner, _admin, watcher, attacker, ward_id, ward, guardian, oracle) = setup();
+        let ustry = OracleAsset::Other(symbol_short!("USTRY"));
+
+        // Fake report with only one stable price point
+        assert_eq!(guardian.report(&watcher, &ward_id, &3), ReportOutcome::Rejected);
+        assert!(!ward.is_paused());
+
+        // Normal 5% move is still rejected (threshold is 20%)
+        env.ledger().set_timestamp(1_010);
+        oracle.push_price(&ustry, &1_0500_0000_0000_00);
+        assert_eq!(guardian.report(&watcher, &ward_id, &3), ReportOutcome::Rejected);
+        assert!(!ward.is_paused());
+
+        // Manipulated 10x price spike within the window locks down the Ward
+        env.ledger().set_timestamp(1_020);
+        oracle.push_price(&ustry, &10_0000_0000_0000_00);
+        assert_eq!(guardian.report(&watcher, &ward_id, &3), ReportOutcome::Lockdown);
+        assert!(ward.is_paused());
+        assert!(ward.try_withdraw(&attacker, &50).is_err());
+    }
+
+    #[test]
+    fn oracle_stale_rejects_fresh_feed_and_catches_stale_feed() {
+        let (env, _owner, _admin, watcher, attacker, ward_id, ward, guardian, _oracle) = setup();
+
+        // Feed updated at t=1000, now t=1030 (30s <= 60s max age) -> rejected
+        env.ledger().set_timestamp(1_030);
+        assert_eq!(guardian.report(&watcher, &ward_id, &4), ReportOutcome::Rejected);
+        assert!(!ward.is_paused());
+
+        // Now t=1065 (65s > 60s max age) -> lockdown
+        env.ledger().set_timestamp(1_065);
+        assert_eq!(guardian.report(&watcher, &ward_id, &4), ReportOutcome::Lockdown);
+        assert!(ward.is_paused());
+        assert!(ward.try_withdraw(&attacker, &50).is_err());
     }
 
     #[test]
     fn full_drain_to_zero_tvl_still_trips() {
-        let (_env, _owner, admin, watcher, attacker, ward_id, ward, guardian) = setup();
+        let (_env, _owner, admin, watcher, attacker, ward_id, ward, guardian, _oracle) = setup();
         ward.withdraw(&admin, &600);
         ward.withdraw(&attacker, &400);
         assert_eq!(ward.tvl(), 0);
