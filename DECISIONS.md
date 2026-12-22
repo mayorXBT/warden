@@ -57,3 +57,13 @@ The first dashboard iteration exposed raw terminal labels (`calls --tail`, `tw#3
 ## 13. Events snapshot fallback and watcher oracle keep-alive
 - **Events snapshot (`scripts/snapshot-events.mjs`)**: Stellar testnet RPC retains roughly 7 days of contract events. To keep the dashboard history populated for judging beyond that window, `scripts/snapshot-events.mjs` captures all `guardian`, `ward`, and `oracle` events from `deployLedger` into `dashboard/public/events-snapshot.json`. The dashboard merges live RPC events with the snapshot, deduplicating by transaction hash.
 - **Oracle keep-alive (`watcher --keep-alive`)**: Because the demo SEP-40 oracle is only updated on demand, `OracleStale` (60s limit) would otherwise show stale between drills. Running `npm --prefix watcher run watch:keepalive` re-pushes the current `USTRY/USD` price every 30 seconds so `OracleStale` shows `OK` during normal operation. `drills/oracle-stale.sh` pauses keep-alive using `watcher/.keepalive.pause` (cleaned up via shell trap) so the stale drill still fires cleanly. Flat keep-alive heartbeats are excluded from incident cards in `/app`.
+
+## 14. Kova-inspired 2-column dashboard layout and SVG charts at /app
+- Adopted the 2-column layout (`minmax(0, 1fr) 360px` desktop, single column on mobile), pill navigation tabs, WAT greeting header with pill action buttons, card radii, borders, and right-sidebar rhythm from Kova (`kova.ghoste.trade/app`), while keeping Warden's own palette from `dashboard/src/styles/tokens.css` (teal `#14d4a8` for live/all clear, red `#f43f5e` for lockdown, amber `#f59e0b` for hold) and leaving the landing page (`/`) untouched.
+- Built `dashboard/src/charts.ts` with zero third-party charting dependencies:
+  - Rolling odometer digit tracks for the `Protected in Ward` WUSDC total.
+  - Hand-built SVG step-area chart of Ward WUSDC balance derived from real `ward.deposit` and `ward.withdraw` events, overlaid with interactive lockdown (red) and all-clear (teal) markers and `1H` / `1D` / `1W` / `ALL` range filters.
+  - Hand-built SVG line chart for SEP-40 `USTRY/USD` oracle prices with a shaded 20% deviation band.
+  - Compact 2x2 tripwire sparklines comparing live readings against dashed limit lines.
+- Both main charts size their `viewBox` to the measured stage dimensions (with resize re-rendering) so axis labels and markers maintain 1:1 proportions across desktop and mobile viewports.
+
