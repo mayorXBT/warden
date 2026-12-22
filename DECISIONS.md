@@ -34,3 +34,13 @@ A single-owner allowlist (`add_watcher` / `remove_watcher`) stands in for permis
 
 ## 9. Contract events use `#[contractevent]` (SDK 30)
 All three contracts use Soroban's typed `#[contractevent]` macro with concise topic prefixes (`ward`, `guard`, `oracle`) so the TypeScript watcher and static dashboard can filter and decode events directly from Soroban RPC `getEvents`.
+
+## 10. Multi-page landing and dashboard UI (Vite + vanilla TypeScript)
+The web app in `dashboard/` stays framework-free (Vite + TypeScript + `@stellar/stellar-sdk 17.4.0`) to keep bundles fast and Lighthouse-friendly.
+- Multi-page inputs: `/` (`index.html`, Warden landing page) and `/app` (`app/index.html`, read-only live dashboard).
+- `vercel.json` rewrites `/app` and `/app/(.*)` to `/app/index.html`. A small Vite middleware redirects `/app` to `/app/` locally so dev and preview behave like production.
+- Visual system: dark carbon background (`#080a0d`), crisp 1px borders (`#1d2532`), monospace logs and metrics, and a single original accent color (circuit teal `#14d4a8`) distinct from the layout reference's burnt-orange/emerald palette.
+- Zero external font downloads, zero private keys, and zero signing in the browser.
+
+## 11. Anchoring `getEvents` to `deployLedger`
+Soroban Testnet RPC can return an empty event page (without error) when `startLedger` is too far behind `latestLedger`. `scripts/deploy.sh` now writes `deployLedger` into `dashboard/public/config.json`, and the dashboard queries `getEvents` starting from `deployLedger` with cursor pagination before falling back to recent ledger windows. This ensures the live Calls log reliably surfaces the full drill history.

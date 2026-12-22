@@ -132,11 +132,30 @@ npm --prefix dashboard run build
 ./drills/all-clear.sh
 ```
 
-## Dashboard
+## Landing page and live dashboard
 
-The static dashboard in `dashboard/` reads `dashboard/public/config.json` (contract IDs only, no secrets) and polls Stellar Testnet RPC every 5 seconds for Ward status, live `WUSDC` TVL, SEP-40 oracle price, tripwire rules, hold countdown, and live calls with Stellar Expert links.
+`dashboard/` is a read-only multi-page Vite + TypeScript app using `@stellar/stellar-sdk 17.4.0` (no wallet, no private keys, no signing in the browser):
 
-Deploy to Vercel by setting the project root directory to `dashboard`.
+- **`/` (Landing page)**: Terminal hero typing out the real oracle-spike lockdown sequence, YieldBlox motivation with sources, 4-step architecture showing why fake reports are rejected, tripwire specs, verified testnet drill hashes, and a short Rust pause-hook snippet.
+- **`/app` (Live dashboard)**: Top status bar with Ward state (`LIVE`, `LOCKDOWN`, `HOLD` countdown) and click-to-copy contract IDs, live `WUSDC` SAC Treasury balance, SEP-40 `USTRY/USD` oracle price and staleness, Tripwires panel with live last-check status, and a tail-style Calls log polling Soroban RPC every 5 seconds.
+
+Run it locally:
+
+```bash
+cd dashboard
+npm install
+npm run dev
+# Open http://localhost:5173/ (landing) and http://localhost:5173/app (dashboard)
+```
+
+For a production build preview:
+
+```bash
+npm run build
+npm run preview -- --port 4173
+```
+
+It reads contract IDs and `deployLedger` from `dashboard/public/config.json` (no secrets). Deploy to Vercel by setting the project root directory to `dashboard`; `vercel.json` handles rewrites for both `/` and `/app`.
 
 ## What's mocked
 
