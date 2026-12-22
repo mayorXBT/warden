@@ -3,11 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Warden Dashboard: Live Calls &amp; Ward Telemetry</title>
+    <title>warden / app: Live Calls &amp; Ward Telemetry</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1218' stroke='%2314d4a8' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%2314d4a8'%3EW%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e0e0e' stroke='%2314d4a8' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%2314d4a8'%3EW%3C/text%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
@@ -16,26 +22,27 @@
     <header class="app-header">
       <div class="container app-header-inner">
         <div class="app-brand-row">
-          <a href="/" class="brand-link">
+          <a href="/" class="brand-link" aria-label="warden home">
             <span class="brand-mark" aria-hidden="true">W</span>
             <span>warden</span>
           </a>
           <span class="app-crumb">/ app</span>
         </div>
+
         <div class="app-status-group">
-          <span class="tag tag-muted" id="network-badge">Testnet · P30</span>
-          <span class="tag tag-muted" id="ledger-badge">Ledger ...</span>
+          <span class="meta-pill" id="network-badge">Testnet · P30</span>
+          <span class="meta-pill" id="ledger-badge">Ledger ...</span>
           <div class="id-chip" id="guardian-chip" hidden>
-            <span>guard:</span>
+            <span class="id-label">guard</span>
             <button class="id-copy" id="guardian-copy" type="button" title="Copy Guardian contract ID">...</button>
             <a class="id-ext" id="guardian-link" target="_blank" rel="noopener noreferrer" aria-label="View Guardian on Stellar Expert">&nearr;</a>
           </div>
           <div class="id-chip" id="ward-chip" hidden>
-            <span>ward:</span>
+            <span class="id-label">ward</span>
             <button class="id-copy" id="ward-copy" type="button" title="Copy Ward contract ID">...</button>
             <a class="id-ext" id="ward-link" target="_blank" rel="noopener noreferrer" aria-label="View Ward on Stellar Expert">&nearr;</a>
           </div>
-          <button class="btn btn-secondary btn-sm" id="refresh-btn" type="button">Refresh</button>
+          <button class="btn btn-ghost btn-sm" id="refresh-btn" type="button">Refresh</button>
         </div>
       </div>
     </header>
@@ -43,7 +50,9 @@
     <main class="container app-main">
       <section class="state-bar" id="state-bar">
         <div class="state-left">
-          <span class="status-dot pulse" id="state-dot"></span>
+          <span class="state-icon" id="state-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
           <div>
             <p class="state-title" id="state-title">CONNECTING...</p>
             <p class="state-sub" id="state-sub">Reading guardian, Ward, and SEP-40 oracle state from Soroban RPC.</p>
@@ -88,12 +97,17 @@
       </section>
 
       <section class="workspace-grid">
-        <article class="panel">
-          <div class="panel-head">
-            <h2>Calls (guardian.events --tail)</h2>
+        <article class="panel panel-terminal">
+          <div class="panel-head panel-head-terminal">
+            <div class="head-title-group">
+              <div class="win-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <h2>calls --tail</h2>
+            </div>
             <div class="calls-toolbar">
-              <span class="status-dot accent pulse" id="poll-dot"></span>
               <span id="calls-count">0 events</span>
+              <span class="sep">&middot;</span>
               <span id="last-poll">poll ...</span>
             </div>
           </div>
@@ -114,11 +128,11 @@
       </section>
 
       <footer class="app-footer">
-        <span>Read-only telemetry from Stellar Testnet RPC. No private keys or signing in browser.</span>
-        <span>
-          <a href="/" style="color: var(--text-secondary); text-decoration: none">Landing</a>
-          &middot;
-          <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary); text-decoration: none">GitHub</a>
+        <span>Built on Stellar Soroban testnet</span>
+        <span class="footer-nav">
+          <a href="/">Landing</a>
+          <span>&middot;</span>
+          <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">GitHub</a>
         </span>
       </footer>
     </main>

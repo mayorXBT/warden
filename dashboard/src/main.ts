@@ -355,7 +355,6 @@ function renderStateBar(
   wardId: string
 ): void {
   const bar = el("state-bar");
-  const dot = el("state-dot");
   const title = el("state-title");
   const sub = el("state-sub");
   const holdBox = el("hold-box");
@@ -366,21 +365,18 @@ function renderStateBar(
 
   if (locked && remaining > 0) {
     bar.className = "state-bar lockdown";
-    dot.className = "status-dot danger pulse";
     title.textContent = "LOCKDOWN · HOLD ACTIVE";
     sub.textContent = `Ward ${short(wardId)} is paused. All clear unlocks at ledger ${holdUntil}.`;
     holdBox.hidden = false;
     holdCountdown.textContent = `${remaining}L (~${remaining * 5}s)`;
   } else if (locked) {
     bar.className = "state-bar hold";
-    dot.className = "status-dot warn pulse";
     title.textContent = "LOCKDOWN · HOLD EXPIRED";
     sub.textContent = `Hold ended at ledger ${holdUntil}. Registered Ward admin may call all_clear.`;
     holdBox.hidden = false;
     holdCountdown.textContent = "READY";
   } else {
     bar.className = "state-bar live";
-    dot.className = "status-dot accent pulse";
     title.textContent = "LIVE";
     sub.textContent = `Ward ${short(wardId)} is operational. Guardian is ready to re-check reported trips.`;
     holdBox.hidden = true;
@@ -401,7 +397,6 @@ async function refresh(config: DashboardConfig): Promise<void> {
     el("last-poll").textContent = `poll ${pollTime}`;
   } catch (err) {
     el("state-bar").className = "state-bar error";
-    el("state-dot").className = "status-dot warn";
     el("state-title").textContent = "RPC ERROR";
     el("state-sub").textContent = (err as Error).message;
     return;
@@ -686,7 +681,6 @@ async function boot(): Promise<void> {
 
 boot().catch((err) => {
   el("state-bar").className = "state-bar error";
-  el("state-dot").className = "status-dot warn";
   el("state-title").textContent = "STARTUP ERROR";
   el("state-sub").textContent = (err as Error).message;
 });
