@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Warden — Stellar On-Chain Lockdown Dashboard</title>
+    <title>Warden: Stellar On-Chain Lockdown Dashboard</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -18,7 +18,7 @@
         </div>
         <div class="topbar-meta">
           <span class="pill pill-net">Testnet · Protocol 30</span>
-          <span class="pill pill-ledger" id="ledger-badge">Ledger —</span>
+          <span class="pill pill-ledger" id="ledger-badge">Ledger ...</span>
           <button class="btn-refresh" id="refresh-btn" type="button">Refresh</button>
         </div>
       </header>
@@ -27,13 +27,13 @@
         <div class="banner-main">
           <span class="dot" id="status-dot"></span>
           <div>
-            <strong id="status-title">Connecting to Stellar Testnet RPC…</strong>
-            <p id="status-desc">Reading guardian registry, wards, and recent calls.</p>
+            <strong id="status-title">Connecting to Stellar Testnet RPC...</strong>
+            <p id="status-desc">Reading guardian registry, wards, oracle feed, and recent calls.</p>
           </div>
         </div>
         <div class="hold-box" id="hold-box" hidden>
           <span class="hold-label">Hold remaining</span>
-          <span class="hold-value" id="hold-countdown">—</span>
+          <span class="hold-value" id="hold-countdown">0L</span>
         </div>
       </section>
 
@@ -43,8 +43,24 @@
             <h2>Wards &amp; Tripwires</h2>
             <a id="guardian-link" class="ext-link" target="_blank" rel="noopener noreferrer">Guardian ↗</a>
           </div>
+          <div id="oracle-strip" class="ward-card" style="margin-bottom:12px" hidden>
+            <div class="ward-top" style="margin-bottom:4px">
+              <strong id="oracle-title" style="font-size:13px">SEP-40 Oracle Feed</strong>
+              <a id="oracle-link" class="ext-link" target="_blank" rel="noopener noreferrer">Oracle ↗</a>
+            </div>
+            <div class="kv-row" style="margin-bottom:0;grid-template-columns:repeat(2,1fr)">
+              <div class="kv">
+                <span class="kv-label">Last Price</span>
+                <span class="kv-val" id="oracle-price">...</span>
+              </div>
+              <div class="kv">
+                <span class="kv-label">Updated</span>
+                <span class="kv-val" id="oracle-age">...</span>
+              </div>
+            </div>
+          </div>
           <div id="wards-container" class="stack">
-            <div class="empty">Loading registered Wards…</div>
+            <div class="empty">Loading registered Wards...</div>
           </div>
         </section>
 
@@ -54,7 +70,7 @@
             <span class="muted" id="calls-count">0 events</span>
           </div>
           <div id="calls-container" class="calls-list">
-            <div class="empty">Polling Guardian events from Soroban RPC…</div>
+            <div class="empty">Polling Guardian events from Soroban RPC...</div>
           </div>
         </section>
       </main>
@@ -64,7 +80,7 @@
           Every watcher report is re-checked on-chain by the guardian before a lockdown fires.
         </span>
         <span class="muted">
-          Watcher allowlist mocks staking &amp; slashing in this MVP.
+          Watcher allowlist mocks staking and slashing in this MVP.
         </span>
       </footer>
     </div>

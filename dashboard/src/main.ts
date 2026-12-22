@@ -15,6 +15,10 @@ interface DashboardConfig {
   rpcUrl: string;
   networkPassphrase: string;
   explorerUrl: string;
+  assetCode?: string;
+  oracleAssetSymbol?: string;
+  tokenContractId?: string;
+  oracleContractId?: string;
   guardianContractId: string;
   wardContractId: string;
   adminPublic: string;
@@ -27,6 +31,8 @@ interface Tripwire {
   window_ledgers: number;
   hold_ledgers: number;
   enabled: boolean;
+  oracle?: string;
+  asset_symbol?: string;
 }
 
 interface WardState {
@@ -36,8 +42,8 @@ interface WardState {
   inLockdown: boolean;
   isPaused: boolean;
   holdUntil: number;
-  tvl: string;
-  outflow: string;
+  tvl: bigint;
+  outflow: bigint;
   tripwires: Tripwire[];
 }
 
@@ -55,19 +61,40 @@ interface CallItem {
 
 function short(addr: string): string {
   if (!addr || addr.length < 12) return addr;
-  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+  return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+function formatAmount(raw: bigint, decimals = 7, symbol = ""): string {
+  const denom = 10n ** BigInt(decimals);
+  const whole = raw / denom;
+  const frac = ((raw < 0n ? -raw : raw) % denom)
+    .toString()
+    .padStart(decimals, "0")
+    .slice(0, 2);
+  return `${whole.toString()}.${frac}${symbol ? ` ${symbol}` : ""}`;
 }
 
 function normalizeVariant(val: unknown): string {
   if (val === 1 || val === "1" || val === "VaultDrain") return "VaultDrain";
   if (val === 2 || val === "2" || val === "AdminChange") return "AdminChange";
+  if (val === 3 || val === "3" || val === "OracleDeviation") return "OracleDeviation";
+  if (val === 4 || val === "4" || val === "OracleStale") return "OracleStale";
   if (typeof val === "string") return val;
-  if (Array.isArray(val) && typeof val[0] === "string") return normalizeVariant(val[0]);
+  if (Array.isArray(val) && typeof val[0] === "string") {
+    return normalizeVariant(val[0]);
+  }
   if (val && typeof val === "object") {
     const keys = Object.keys(val as Record<string, unknown>);
     if (keys.length === 1) return normalizeVariant(keys[0]);
   }
   return String(val);
+}
+
+function encodeOtherAsset(symbol: string): xdr.ScVal {
+  return xdr.ScVal.scvVec([
+    xdr.ScVal.scvSymbol("Other"),
+    xdr.ScVal.scvSymbol(symbol),
+  ]);
 }
 
 function el<T extends HTMLElement>(id: string): T {
@@ -143,7 +170,7 @@ function decodeEvent(ev: rpc.Api.EventResponse): CallItem | null {
     rejected: {
       label: "Rejected",
       badgeClass: "badge-warn",
-      detail: "Guardian re-check failed — false report rejected",
+      detail: "Guardian re-check failed: false report rejected",
     },
     dup_ign: {
       label: "Duplicate ignored",
@@ -242,8 +269,28 @@ function renderBanner(wards: WardState[], latestLedger: number): void {
   }
 }
 
-function renderWards(wards: WardState[], config: DashboardConfig, latestLedger: number): void {
+function formatTripwireRule(tw: Tripwire): string {
+  if (tw.kind === "VaultDrain") {
+    return `>${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L`;
+  }
+  if (tw.kind === "OracleDeviation") {
+    const sym = tw.asset_symbol ?? "ASSET";
+    return `${sym} >${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L`;
+  }
+  if (tw.kind === "OracleStale") {
+    const sym = tw.asset_symbol ?? "ASSET";
+    return `${sym} stale >${tw.window_ledgers}L (${tw.window_ledgers * 5}s)`;
+  }
+  return "Admin mismatch";
+}
+
+function renderWards(
+  wards: WardState[],
+  config: DashboardConfig,
+  latestLedger: number
+): void {
   const container = el("wards-container");
+  const assetCode = config.assetCode ?? "WUSDC";
   if (wards.length === 0) {
     container.innerHTML = `<div class="empty">No Wards registered yet.</div>`;
     return;
@@ -259,18 +306,14 @@ function renderWards(wards: WardState[], config: DashboardConfig, latestLedger: 
 
       const adminMismatch = w.currentAdmin !== w.registeredAdmin;
       const twHtml = w.tripwires
-        .map((tw) => {
-          const desc =
-            tw.kind === "VaultDrain"
-              ? `>${(tw.threshold_bps / 100).toFixed(0)}% in ${tw.window_ledgers}L`
-              : "Admin mismatch";
-          return `
+        .map(
+          (tw) => `
             <div class="tw-item">
               <span>#${tw.id} ${tw.kind}</span>
-              <span class="muted">${desc} · hold ${tw.hold_ledgers}L</span>
+              <span class="muted">${formatTripwireRule(tw)} · hold ${tw.hold_ledgers}L</span>
             </div>
-          `;
-        })
+          `
+        )
         .join("");
 
       return `
@@ -283,12 +326,12 @@ function renderWards(wards: WardState[], config: DashboardConfig, latestLedger: 
           </div>
           <div class="kv-row">
             <div class="kv">
-              <span class="kv-label">TVL</span>
-              <span class="kv-val">${w.tvl}</span>
+              <span class="kv-label">TVL (${assetCode})</span>
+              <span class="kv-val">${formatAmount(w.tvl, 7)}</span>
             </div>
             <div class="kv">
-              <span class="kv-label">Outflow (10L)</span>
-              <span class="kv-val">${w.outflow}</span>
+              <span class="kv-label">Outflow 10L</span>
+              <span class="kv-val">${formatAmount(w.outflow, 7)}</span>
             </div>
             <div class="kv">
               <span class="kv-label">Admin</span>
@@ -319,7 +362,7 @@ function renderCalls(calls: CallItem[], config: DashboardConfig): void {
         <div class="call-top">
           <span class="badge ${c.badgeClass}">${c.label}</span>
           <a class="ext-link" href="${config.explorerUrl}/tx/${c.txHash}" target="_blank" rel="noopener noreferrer">
-            ${c.txHash.slice(0, 10)}… ↗
+            ${c.txHash.slice(0, 10)}... ↗
           </a>
         </div>
         <div>${c.detail}</div>
@@ -334,6 +377,47 @@ function renderCalls(calls: CallItem[], config: DashboardConfig): void {
     .join("");
 }
 
+async function refreshOracle(
+  server: rpc.Server,
+  config: DashboardConfig
+): Promise<void> {
+  const strip = el("oracle-strip");
+  if (!config.oracleContractId) {
+    strip.hidden = true;
+    return;
+  }
+  const sym = config.oracleAssetSymbol ?? "USTRY";
+  strip.hidden = false;
+  el("oracle-title").textContent = `SEP-40 Oracle: ${sym}/USD`;
+  const oLink = el<HTMLAnchorElement>("oracle-link");
+  oLink.href = `${config.explorerUrl}/contract/${config.oracleContractId}`;
+  oLink.textContent = `${short(config.oracleContractId)} ↗`;
+
+  try {
+    const [decimals, last] = await Promise.all([
+      simRead<number>(server, config, config.oracleContractId, "decimals"),
+      simRead<{ price: bigint; timestamp: bigint } | null>(
+        server,
+        config,
+        config.oracleContractId,
+        "lastprice",
+        [encodeOtherAsset(sym)]
+      ),
+    ]);
+    if (!last) {
+      el("oracle-price").textContent = "No price";
+      el("oracle-age").textContent = "n/a";
+      return;
+    }
+    const age = Math.max(0, Math.floor(Date.now() / 1000) - Number(last.timestamp));
+    el("oracle-price").textContent = `$${formatAmount(BigInt(last.price), Number(decimals ?? 14))}`;
+    el("oracle-age").textContent = `${age}s ago`;
+  } catch {
+    el("oracle-price").textContent = "error";
+    el("oracle-age").textContent = "n/a";
+  }
+}
+
 async function refresh(config: DashboardConfig): Promise<void> {
   const server = new rpc.Server(config.rpcUrl);
   try {
@@ -342,6 +426,8 @@ async function refresh(config: DashboardConfig): Promise<void> {
     const gLink = el<HTMLAnchorElement>("guardian-link");
     gLink.href = `${config.explorerUrl}/contract/${config.guardianContractId}`;
     gLink.textContent = `Guardian ${short(config.guardianContractId)} ↗`;
+
+    await refreshOracle(server, config);
 
     const wardAddresses =
       (await simRead<string[]>(
@@ -384,6 +470,8 @@ async function refresh(config: DashboardConfig): Promise<void> {
             window_ledgers: Number(t.window_ledgers),
             hold_ledgers: Number(t.hold_ledgers),
             enabled: Boolean(t.enabled),
+            oracle: t.oracle ? String(t.oracle) : undefined,
+            asset_symbol: t.asset_symbol ? String(t.asset_symbol) : undefined,
           }))
         : [];
 
@@ -394,8 +482,8 @@ async function refresh(config: DashboardConfig): Promise<void> {
         inLockdown: Boolean(rec?.in_lockdown),
         isPaused: Boolean(isPaused),
         holdUntil: Number(rec?.hold_until ?? 0),
-        tvl: String(tvl ?? 0),
-        outflow: String(outflow ?? 0),
+        tvl: BigInt(tvl ?? 0),
+        outflow: BigInt(outflow ?? 0),
         tripwires,
       });
     }
