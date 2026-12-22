@@ -130,7 +130,19 @@ npm --prefix dashboard run build
 ./drills/all-clear.sh
 ./drills/admin-takeover.sh
 ./drills/all-clear.sh
+./drills/oracle-stale.sh
+./drills/all-clear.sh
 ```
+
+### Oracle keep-alive mode
+
+During normal operation, run the watcher with `--keep-alive` so it re-pushes the current `USTRY/USD` price every 30 seconds and keeps the `OracleStale` tripwire healthy (`OK`):
+
+```bash
+npm --prefix watcher run watch:keepalive
+```
+
+`./drills/oracle-stale.sh` automatically pauses keep-alive while it runs (using `watcher/.keepalive.pause`) so the feed can go stale and trigger a real lockdown, then resumes keep-alive on exit.
 
 ## Landing page and live dashboard
 
@@ -155,7 +167,13 @@ npm run build
 npm run preview -- --port 4173
 ```
 
-It reads contract IDs and `deployLedger` from `dashboard/public/config.json` (no secrets). Deploy to Vercel by setting the project root directory to `dashboard`; `vercel.json` handles rewrites for both `/` and `/app`.
+It reads contract IDs and `deployLedger` from `dashboard/public/config.json` (no secrets). Because Stellar testnet RPC keeps roughly 7 days of event history, `/app` merges live RPC events with a committed fallback snapshot (`dashboard/public/events-snapshot.json`, deduplicated by transaction hash). Refresh the snapshot after running new drills:
+
+```bash
+node scripts/snapshot-events.mjs
+```
+
+Deploy to Vercel by setting the project root directory to `dashboard`; `vercel.json` handles rewrites for both `/` and `/app`.
 
 ## What's mocked
 

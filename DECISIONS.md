@@ -53,3 +53,7 @@ The first dashboard iteration exposed raw terminal labels (`calls --tail`, `tw#3
 - All timestamps are formatted in WAT (`Africa/Lagos`) with an explicit `WAT` label.
 - `OracleDeviation` now anchors its rolling window to the current time so pills reflect only live readings.
 - On RPC errors, the page keeps the last good snapshot and shows its timestamp instead of wiping the screen.
+
+## 13. Events snapshot fallback and watcher oracle keep-alive
+- **Events snapshot (`scripts/snapshot-events.mjs`)**: Stellar testnet RPC retains roughly 7 days of contract events. To keep the dashboard history populated for judging beyond that window, `scripts/snapshot-events.mjs` captures all `guardian`, `ward`, and `oracle` events from `deployLedger` into `dashboard/public/events-snapshot.json`. The dashboard merges live RPC events with the snapshot, deduplicating by transaction hash.
+- **Oracle keep-alive (`watcher --keep-alive`)**: Because the demo SEP-40 oracle is only updated on demand, `OracleStale` (60s limit) would otherwise show stale between drills. Running `npm --prefix watcher run watch:keepalive` re-pushes the current `USTRY/USD` price every 30 seconds so `OracleStale` shows `OK` during normal operation. `drills/oracle-stale.sh` pauses keep-alive using `watcher/.keepalive.pause` (cleaned up via shell trap) so the stale drill still fires cleanly. Flat keep-alive heartbeats are excluded from incident cards in `/app`.
