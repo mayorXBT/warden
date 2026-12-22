@@ -88,6 +88,65 @@ async function evaluateTripwire(
     };
   }
 
+  if (tw.kind === "OracleDeviation") {
+    if (!tw.oracle || !tw.asset_symbol) {
+      return { tripped: false, detail: "OracleDeviation missing oracle config" };
+    }
+    const records = await client.getOraclePrices(tw.oracle, tw.asset_symbol, 20);
+    if (records.length < 2) {
+      return {
+        tripped: false,
+        detail: `OracleDeviation ${tw.asset_symbol} records=${records.length} (need >=2)`,
+      };
+    }
+    let latest = records[0];
+    for (const r of records) {
+      if (r.timestamp > latest.timestamp) latest = r;
+    }
+    const windowSecs = BigInt(tw.window_ledgers) * 5n;
+    const cutoff = latest.timestamp > windowSecs ? latest.timestamp - windowSecs : 0n;
+    const threshold = BigInt(tw.threshold_bps);
+    let maxBps = 0n;
+    let tripped = false;
+
+    for (const r of records) {
+      if (r.price <= 0n || r.timestamp < cutoff) continue;
+      const diff =
+        latest.price >= r.price ? latest.price - r.price : r.price - latest.price;
+      const bps = (diff * 10_000n) / r.price;
+      if (bps > maxBps) maxBps = bps;
+      if (diff * 10_000n > r.price * threshold) {
+        tripped = true;
+      }
+    }
+
+    return {
+      tripped,
+      detail: `OracleDeviation ${tw.asset_symbol} move=${(Number(maxBps) / 100).toFixed(2)}% vs >${(tw.threshold_bps / 100).toFixed(2)}% in ${tw.window_ledgers}L`,
+    };
+  }
+
+  if (tw.kind === "OracleStale") {
+    if (!tw.oracle || !tw.asset_symbol) {
+      return { tripped: false, detail: "OracleStale missing oracle config" };
+    }
+    const last = await client.getOracleLastPrice(tw.oracle, tw.asset_symbol);
+    if (!last) {
+      return {
+        tripped: true,
+        detail: `OracleStale ${tw.asset_symbol} has no price`,
+      };
+    }
+    const nowSecs = BigInt(Math.floor(Date.now() / 1000));
+    const ageSecs = nowSecs > last.timestamp ? nowSecs - last.timestamp : 0n;
+    const maxAgeSecs = BigInt(tw.window_ledgers) * 5n;
+    const tripped = ageSecs > maxAgeSecs;
+    return {
+      tripped,
+      detail: `OracleStale ${tw.asset_symbol} age=${ageSecs}s vs max=${maxAgeSecs}s`,
+    };
+  }
+
   return { tripped: false, detail: `Unknown tripwire kind: ${tw.kind}` };
 }
 

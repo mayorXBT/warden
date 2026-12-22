@@ -55,7 +55,6 @@ ensure_account() {
   elif echo "${resp}" | grep -q 'createAccountAlreadyExist'; then
     echo "[fund] ${label} already funded"
   else
-    # Check if already exists via horizon
     if curl -fsSL "https://horizon-testnet.stellar.org/accounts/${pub}" >/dev/null 2>&1; then
       echo "[fund] ${label} already active on testnet"
     else
@@ -67,5 +66,18 @@ ensure_account() {
 ensure_account "ADMIN"
 ensure_account "WATCHER"
 ensure_account "ATTACKER"
+ensure_account "ISSUER"
+
+# Reload .env so newly generated keys are exported for asset funding
+set -a
+source "${ENV_FILE}"
+set +a
+
+if [ -d "${REPO_ROOT}/watcher/node_modules/@stellar/stellar-sdk" ]; then
+  echo "[fund] Opening trustlines and funding ${TEST_ASSET_CODE:-WUSDC}..."
+  node "${REPO_ROOT}/watcher/src/fund-asset.mjs"
+else
+  echo "[fund] Skipping ${TEST_ASSET_CODE:-WUSDC} funding (run ./scripts/setup.sh first to install watcher deps)."
+fi
 
 echo "[fund] Done. Keys saved to .env (gitignored)."

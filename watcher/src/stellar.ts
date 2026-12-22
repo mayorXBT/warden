@@ -10,7 +10,11 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-export type TripwireKindName = "VaultDrain" | "AdminChange";
+export type TripwireKindName =
+  | "VaultDrain"
+  | "AdminChange"
+  | "OracleDeviation"
+  | "OracleStale";
 
 export interface TripwireInfo {
   id: number;
@@ -19,6 +23,8 @@ export interface TripwireInfo {
   window_ledgers: number;
   hold_ledgers: number;
   enabled: boolean;
+  oracle?: string;
+  asset_symbol?: string;
 }
 
 export interface WardInfo {
@@ -30,6 +36,11 @@ export interface WardInfo {
   tripwire_ids: number[];
 }
 
+export interface PriceData {
+  price: bigint;
+  timestamp: bigint;
+}
+
 export interface InvokeResult {
   txHash: string;
   ledger: number;
@@ -39,20 +50,35 @@ export interface InvokeResult {
 function normalizeTripwireKind(val: unknown): TripwireKindName {
   if (val === 1 || val === "1" || val === "VaultDrain") return "VaultDrain";
   if (val === 2 || val === "2" || val === "AdminChange") return "AdminChange";
-  if (Array.isArray(val) && typeof val[0] === "string") return normalizeTripwireKind(val[0]);
+  if (val === 3 || val === "3" || val === "OracleDeviation") return "OracleDeviation";
+  if (val === 4 || val === "4" || val === "OracleStale") return "OracleStale";
+  if (Array.isArray(val) && typeof val[0] === "string") {
+    return normalizeTripwireKind(val[0]);
+  }
   return String(val) as TripwireKindName;
 }
 
 function normalizeReportOutcome(val: unknown): string {
   if (val === 1 || val === "1" || val === "Lockdown") return "Lockdown";
   if (val === 2 || val === "2" || val === "Rejected") return "Rejected";
-  if (val === 3 || val === "3" || val === "IgnoredHoldActive") return "IgnoredHoldActive";
-  if (Array.isArray(val) && typeof val[0] === "string") return normalizeReportOutcome(val[0]);
+  if (val === 3 || val === "3" || val === "IgnoredHoldActive") {
+    return "IgnoredHoldActive";
+  }
+  if (Array.isArray(val) && typeof val[0] === "string") {
+    return normalizeReportOutcome(val[0]);
+  }
   if (val && typeof val === "object") {
     const keys = Object.keys(val as Record<string, unknown>);
     if (keys.length === 1) return normalizeReportOutcome(keys[0]);
   }
   return String(val);
+}
+
+function encodeOtherAsset(symbol: string): xdr.ScVal {
+  return xdr.ScVal.scvVec([
+    xdr.ScVal.scvSymbol("Other"),
+    xdr.ScVal.scvSymbol(symbol),
+  ]);
 }
 
 export class WardenClient {
@@ -99,7 +125,9 @@ export class WardenClient {
 
     const sim = await this.server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) {
-      throw new Error(`Simulation failed for ${contractId}.${method}: ${sim.error}`);
+      throw new Error(
+        `Simulation failed for ${contractId}.${method}: ${sim.error}`
+      );
     }
     if (!sim.result?.retval) {
       return undefined as T;
@@ -130,14 +158,18 @@ export class WardenClient {
 
     const sendRes = await this.server.sendTransaction(prepared);
     if (sendRes.status === "ERROR") {
-      throw new Error(`sendTransaction error: ${JSON.stringify(sendRes.errorResult)}`);
+      throw new Error(
+        `sendTransaction error: ${JSON.stringify(sendRes.errorResult)}`
+      );
     }
 
     const txHash = sendRes.hash;
     for (let i = 0; i < 30; i++) {
       const txRes = await this.server.getTransaction(txHash);
       if (txRes.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        const retval = txRes.returnValue ? scValToNative(txRes.returnValue) : undefined;
+        const retval = txRes.returnValue
+          ? scValToNative(txRes.returnValue)
+          : undefined;
         return {
           txHash,
           ledger: txRes.ledger,
@@ -189,6 +221,8 @@ export class WardenClient {
       window_ledgers: Number(tw.window_ledgers),
       hold_ledgers: Number(tw.hold_ledgers),
       enabled: Boolean(tw.enabled),
+      oracle: tw.oracle ? String(tw.oracle) : undefined,
+      asset_symbol: tw.asset_symbol ? String(tw.asset_symbol) : undefined,
     }));
   }
 
@@ -209,6 +243,39 @@ export class WardenClient {
   async getWardAdmin(wardId: string): Promise<string> {
     const raw = await this.simulateRead<string>(wardId, "admin");
     return String(raw);
+  }
+
+  async getOracleLastPrice(
+    oracleId: string,
+    assetSymbol: string
+  ): Promise<PriceData | null> {
+    const raw = await this.simulateRead<Record<string, unknown> | null>(
+      oracleId,
+      "lastprice",
+      [encodeOtherAsset(assetSymbol)]
+    );
+    if (!raw) return null;
+    return {
+      price: BigInt(raw.price as bigint | number | string),
+      timestamp: BigInt(raw.timestamp as bigint | number | string),
+    };
+  }
+
+  async getOraclePrices(
+    oracleId: string,
+    assetSymbol: string,
+    records = 20
+  ): Promise<PriceData[]> {
+    const raw = await this.simulateRead<Record<string, unknown>[] | null>(
+      oracleId,
+      "prices",
+      [encodeOtherAsset(assetSymbol), nativeToScVal(records, { type: "u32" })]
+    );
+    if (!Array.isArray(raw)) return [];
+    return raw.map((r) => ({
+      price: BigInt(r.price as bigint | number | string),
+      timestamp: BigInt(r.timestamp as bigint | number | string),
+    }));
   }
 
   async getGuardianEvents(startLedger: number): Promise<rpc.Api.EventResponse[]> {
