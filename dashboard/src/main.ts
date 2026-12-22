@@ -9,6 +9,16 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import {
+  BalancePoint,
+  ChartMarker,
+  ChartRange,
+  OraclePoint,
+  renderBalanceChart,
+  renderOdometer,
+  renderOracleChart,
+  renderSparklineSvg,
+} from "./charts.js";
 
 interface DashboardConfig {
   network: string;
@@ -66,6 +76,7 @@ interface Incident {
   outcome: "Resolved" | "Locked down" | "Rejected";
   outcomeClass: string;
   startTime: string;
+  stepCount: number;
   steps: StepItem[];
 }
 
@@ -100,9 +111,33 @@ const WAT_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
+const WAT_HOUR_FMT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  hour: "2-digit",
+  hour12: false,
+});
+
 let lastGood: CachedSnapshot | null = null;
 let lastSuccessMs: number | null = null;
 let snapshotEvents: RawEvent[] = [];
+let activeRange: ChartRange = "ALL";
+let currentConfig: DashboardConfig | null = null;
+
+// Rolling sample buffers for tripwire sparklines (live readings over polls).
+const sparkHistory: Record<string, number[]> = {
+  VaultDrain: [],
+  AdminChange: [],
+  OracleDeviation: [],
+  OracleStale: [],
+};
+
+function pushSpark(key: string, val: number): number[] {
+  const arr = sparkHistory[key] ?? [];
+  arr.push(val);
+  if (arr.length > 14) arr.shift();
+  sparkHistory[key] = arr;
+  return arr;
+}
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -121,6 +156,13 @@ function escapeHtml(raw: string): string {
 function short(addr: string): string {
   if (!addr || addr.length < 12) return addr;
   return `${addr.slice(0, 6)}...${addr.slice(-4)}`;
+}
+
+function watGreeting(): string {
+  const hour = Number(WAT_HOUR_FMT.format(new Date()));
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
 }
 
 function formatWatTime(iso: string | null): string {
@@ -150,6 +192,10 @@ function formatAmount(raw: bigint, decimals = 7, fracDigits = 2): string {
     .padStart(decimals, "0")
     .slice(0, fracDigits);
   return `${neg ? "-" : ""}${whole.toString()}.${frac}`;
+}
+
+function toNumber(raw: bigint, decimals: number): number {
+  return Number(formatAmount(raw, decimals, 4));
 }
 
 function formatAge(seconds: number): string {
@@ -301,27 +347,154 @@ async function fetchAllEvents(
   return [];
 }
 
-function buildIncidentsAndSetup(
-  events: RawEvent[],
-  snap: CachedSnapshot,
-  assetCode: string,
-  oracleSym: string
-): { incidents: Incident[]; setupSteps: StepItem[]; lastAllClearTime: string | null } {
-  // Dedupe paired ward/guard lockdown and all_clr events from the same transaction.
+async function loadSnapshotEvents(): Promise<RawEvent[]> {
+  try {
+    const res = await fetch("/events-snapshot.json");
+    if (!res.ok) return [];
+    const data = (await res.json()) as { events?: RawEvent[] };
+    return Array.isArray(data.events) ? data.events : [];
+  } catch {
+    return [];
+  }
+}
+
+function mergeEventsByTxHash(live: RawEvent[], snapshot: RawEvent[]): RawEvent[] {
+  const liveTxHashes = new Set(live.map((e) => e.txHash));
+  const merged: RawEvent[] = [...live];
+  for (const ev of snapshot) {
+    if (!liveTxHashes.has(ev.txHash)) {
+      merged.push(ev);
+    }
+  }
+  return merged.sort((a, b) => a.ledger - b.ledger || a.id.localeCompare(b.id));
+}
+
+function dedupeWardGuardPairs(events: RawEvent[]): RawEvent[] {
   const lockdownTx = new Set<string>();
   const allClearTx = new Set<string>();
-  const filtered: RawEvent[] = [];
-
   for (const ev of events) {
     if (ev.ns === "guard" && ev.name === "lockdown") lockdownTx.add(ev.txHash);
     if (ev.ns === "guard" && ev.name === "all_clr") allClearTx.add(ev.txHash);
   }
-  for (const ev of events) {
-    if (ev.ns === "ward" && ev.name === "lockdown" && lockdownTx.has(ev.txHash)) continue;
-    if (ev.ns === "ward" && ev.name === "all_clr" && allClearTx.has(ev.txHash)) continue;
-    filtered.push(ev);
+  return events.filter((ev) => {
+    if (ev.ns === "ward" && ev.name === "lockdown" && lockdownTx.has(ev.txHash)) return false;
+    if (ev.ns === "ward" && ev.name === "all_clr" && allClearTx.has(ev.txHash)) return false;
+    return true;
+  });
+}
+
+function buildChartSeries(
+  filtered: RawEvent[],
+  snap: CachedSnapshot
+): {
+  balancePoints: BalancePoint[];
+  balanceMarkers: ChartMarker[];
+  oraclePoints: OraclePoint[];
+  lockdownCount: number;
+  rejectedCount: number;
+  lastAllClearTime: string | null;
+} {
+  const balancePoints: BalancePoint[] = [];
+  const balanceMarkers: ChartMarker[] = [];
+  const oraclePoints: OraclePoint[] = [];
+  let runningBalance = 0;
+  let lockdownCount = 0;
+  let rejectedCount = 0;
+  let lastAllClearTime: string | null = null;
+
+  for (const ev of filtered) {
+    const tsMs = ev.closedAt ? new Date(ev.closedAt).getTime() : Date.now();
+    const timeLabel = formatWatTime(ev.closedAt);
+
+    if (ev.ns === "ward" && ev.name === "deposit") {
+      const tvl = BigInt((ev.value?.tvl as string | number | bigint) ?? 0);
+      runningBalance = toNumber(tvl, 7);
+      balancePoints.push({
+        tsMs,
+        value: runningBalance,
+        timeLabel,
+        label: `Deposited into Ward (TVL ${runningBalance.toFixed(2)})`,
+        txHash: ev.txHash,
+      });
+    } else if (ev.ns === "ward" && ev.name === "withdraw") {
+      const tvl = BigInt((ev.value?.tvl as string | number | bigint) ?? 0);
+      runningBalance = toNumber(tvl, 7);
+      balancePoints.push({
+        tsMs,
+        value: runningBalance,
+        timeLabel,
+        label: `Withdrew from Ward (TVL ${runningBalance.toFixed(2)})`,
+        txHash: ev.txHash,
+      });
+    } else if (ev.ns === "guard" && ev.name === "lockdown") {
+      lockdownCount++;
+      const twId = Number(ev.topics[3] ?? 0);
+      const cause = tripwirePlainName(twId);
+      balanceMarkers.push({
+        tsMs,
+        value: runningBalance,
+        kind: "lockdown",
+        timeLabel,
+        text: `Confirmed ${cause} trip. The guardian locked down the Ward.`,
+        txHash: ev.txHash,
+      });
+    } else if (ev.name === "all_clr") {
+      lastAllClearTime = timeLabel;
+      balanceMarkers.push({
+        tsMs,
+        value: runningBalance,
+        kind: "all_clear",
+        timeLabel,
+        text: "The admin gave the all clear. The Ward reopened.",
+        txHash: ev.txHash,
+      });
+    } else if (ev.ns === "guard" && ev.name === "rejected") {
+      rejectedCount++;
+    } else if (ev.ns === "oracle" && ev.name === "price") {
+      const p = BigInt((ev.value?.price as string | number | bigint) ?? 0);
+      oraclePoints.push({
+        tsMs,
+        price: toNumber(p, snap.oracleDecimals),
+        timeLabel,
+        txHash: ev.txHash,
+      });
+    }
   }
 
+  // Ensure current live TVL is reflected at the right edge if no deposit/withdraw events were found.
+  if (balancePoints.length === 0 && snap.tvl >= 0n) {
+    const val = toNumber(snap.tvl, 7);
+    const now = Date.now();
+    balancePoints.push({
+      tsMs: now - 60_000,
+      value: val,
+      timeLabel: formatWatTime(new Date(now - 60_000).toISOString()),
+      label: `Current TVL ${val.toFixed(2)}`,
+    });
+    balancePoints.push({
+      tsMs: now,
+      value: val,
+      timeLabel: formatWatTime(new Date(now).toISOString()),
+      label: `Current TVL ${val.toFixed(2)}`,
+    });
+  }
+
+  return {
+    balancePoints,
+    balanceMarkers,
+    oraclePoints,
+    lockdownCount,
+    rejectedCount,
+    lastAllClearTime,
+  };
+}
+
+function buildIncidentsAndSetup(
+  filtered: RawEvent[],
+  snap: CachedSnapshot,
+  assetCode: string,
+  oracleSym: string
+): { incidents: Incident[]; setupSteps: StepItem[] } {
   const setupSteps: StepItem[] = [];
   const rawIncidents: {
     events: RawEvent[];
@@ -338,11 +511,7 @@ function buildIncidentsAndSetup(
   } | null = null;
 
   let seenFirstDepositOrReg = false;
-  let setupComplete = false;
   let lastPriceBefore: bigint | null = null;
-  let lastAllClearTime: string | null = null;
-
-  // Track running TVL from deposits/withdrawals to compute accurate drain %.
   let runningTvl = 0n;
 
   const flushCurrent = () => {
@@ -378,11 +547,10 @@ function buildIncidentsAndSetup(
       } else if (ev.ns === "guard" && ev.name === "tw_added") {
         const twId = ev.topics[3] !== undefined ? Number(ev.topics[3]) : 0;
         const kindNum = Number(ev.value?.kind ?? 0);
-        const name = tripwirePlainName(kindNum || twId);
         setupSteps.push({
           kind: "step",
           timeLabel: formatWatTime(ev.closedAt),
-          text: `Added the ${name} tripwire.`,
+          text: `Added the ${tripwirePlainName(kindNum || twId)} tripwire.`,
           txHash: ev.txHash,
         });
       }
@@ -401,13 +569,7 @@ function buildIncidentsAndSetup(
       continue;
     }
 
-    setupComplete = true;
-    void setupComplete;
-
-    // Decide whether to open a new incident card.
-    if (!current) {
-      current = { events: [], lockdownKind: null, closed: false, hasRejected: false };
-    } else if (current.closed) {
+    if (!current || current.closed) {
       flushCurrent();
       current = { events: [], lockdownKind: null, closed: false, hasRejected: false };
     }
@@ -428,15 +590,14 @@ function buildIncidentsAndSetup(
       current.lockdownKind = twObj ? (kindMap[twObj.kind] ?? twId) : twId;
     } else if (ev.name === "all_clr") {
       current.closed = true;
-      lastAllClearTime = formatWatTime(ev.closedAt);
       flushCurrent();
     }
   }
   flushCurrent();
 
-  // Filter out standalone keep-alive oracle heartbeats (flat price updates with no trip/reject/lockdown).
+  // Filter out standalone keep-alive oracle heartbeats (flat price pushes).
   let trackPrice = lastPriceBefore;
-  const meaningfulIncidents = rawIncidents.filter((inc) => {
+  const meaningful = rawIncidents.filter((inc) => {
     const hasNonOracle = inc.events.some(
       (ev) => !(ev.ns === "oracle" && ev.name === "price")
     );
@@ -451,30 +612,26 @@ function buildIncidentsAndSetup(
     let changed = false;
     for (const ev of inc.events) {
       const p = BigInt((ev.value?.price as string | number | bigint) ?? 0);
-      if (trackPrice !== null && p !== trackPrice) {
-        changed = true;
-      }
+      if (trackPrice !== null && p !== trackPrice) changed = true;
       trackPrice = p;
     }
     return changed;
   });
 
-  // Build plain-English incident cards, tracking price & TVL deltas.
-  const incidents: Incident[] = meaningfulIncidents.map((inc) => {
+  const incidents: Incident[] = meaningful.map((inc) => {
     const steps: StepItem[] = [];
     const dupEvents: RawEvent[] = [];
 
     const flushDups = () => {
       if (dupEvents.length === 0) return;
       const count = dupEvents.length;
-      const label =
-        count === 1
-          ? "1 more report came in during the hold and was ignored."
-          : `${count} more reports came in during the hold and were ignored.`;
       steps.push({
         kind: "dup_group",
         timeLabel: formatWatTime(dupEvents[0].closedAt),
-        text: label,
+        text:
+          count === 1
+            ? "1 more report came in during the hold and was ignored."
+            : `${count} more reports came in during the hold and were ignored.`,
         dups: dupEvents.map((d) => ({
           timeLabel: formatWatTime(d.closedAt),
           text: `Ignored ${tripwirePlainName(Number(d.topics[3] ?? 0))} report during hold.`,
@@ -584,10 +741,10 @@ function buildIncidentsAndSetup(
       : "Rejected";
     const outcomeClass =
       outcome === "Resolved"
-        ? "outcome-resolved"
+        ? "live"
         : outcome === "Locked down"
-        ? "outcome-lockdown"
-        : "outcome-rejected";
+        ? "lockdown"
+        : "warn";
 
     const firstClosed = inc.events[0]?.closedAt ?? null;
     const dateStr = formatWatDate(firstClosed);
@@ -596,159 +753,107 @@ function buildIncidentsAndSetup(
       outcome,
       outcomeClass,
       startTime: dateStr ? `${dateStr}, ${formatWatTime(firstClosed)}` : formatWatTime(firstClosed),
+      stepCount: steps.length,
       steps,
     };
   });
 
-  // Newest incidents first
   incidents.reverse();
-  return { incidents, setupSteps, lastAllClearTime };
+  return { incidents, setupSteps };
+}
+
+function wireCopyHandlers(): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((btn) => {
+    if (btn.dataset.wired === "1") return;
+    btn.dataset.wired = "1";
+    const text = btn.dataset.copy ?? "";
+    const original = btn.textContent ?? "Copy";
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied";
+        setTimeout(() => {
+          btn.textContent = original;
+        }, 1200);
+      } catch {
+        btn.textContent = original;
+      }
+    });
+  });
 }
 
 function renderSnapshot(snap: CachedSnapshot, config: DashboardConfig): void {
   const assetCode = config.assetCode ?? "WUSDC";
   const oracleSym = config.oracleAssetSymbol ?? "USTRY";
-  const { incidents, setupSteps, lastAllClearTime } = buildIncidentsAndSetup(
-    snap.events,
+  const filtered = dedupeWardGuardPairs(snap.events);
+  const {
+    balancePoints,
+    balanceMarkers,
+    oraclePoints,
+    lockdownCount,
+    rejectedCount,
+    lastAllClearTime,
+  } = buildChartSeries(filtered, snap);
+  const { incidents, setupSteps } = buildIncidentsAndSetup(
+    filtered,
     snap,
     assetCode,
     oracleSym
   );
 
-  // 1. Status hero
-  const headline = el("status-headline");
-  const subline = el("status-subline");
+  el("greeting-title").textContent = watGreeting();
+
+  // 1. Hero card
   const locked = snap.isPaused || snap.inLockdown;
   const remainingLedgers = Math.max(0, snap.holdUntil - snap.latestLedger);
   const remainingSecs = remainingLedgers * 5;
-  const tvlFmt = `${formatAmount(snap.tvl, 7, 2)} ${assetCode}`;
 
+  renderOdometer(el("hero-odometer"), formatAmount(snap.tvl, 7, 2));
+  el("hero-unit").textContent = assetCode;
+
+  const statusPill = el("hero-status-pill");
+  const sidePill = el("ward-side-pill");
   if (locked && remainingLedgers > 0) {
-    headline.className = "status-headline lockdown";
-    headline.textContent = "Ward is in lockdown";
-    const cause = tripwirePlainName(snap.lastTripwireId);
-    subline.textContent = `Paused after a confirmed ${cause} trip. Hold ends in about ${remainingSecs}s.`;
+    statusPill.className = "status-pill lockdown";
+    statusPill.textContent = `Lockdown · Hold ${remainingSecs}s`;
+    sidePill.className = "status-pill lockdown";
+    sidePill.textContent = "Lockdown";
   } else if (locked) {
-    headline.className = "status-headline hold";
-    headline.textContent = "Hold is over, waiting for all clear";
-    subline.textContent = "The hold ended. Only the Ward admin can reopen the Ward.";
+    statusPill.className = "status-pill hold";
+    statusPill.textContent = "Hold over · Awaiting all clear";
+    sidePill.className = "status-pill hold";
+    sidePill.textContent = "Hold over";
   } else {
-    headline.className = "status-headline live";
-    headline.textContent = "Ward is live";
-    subline.textContent = lastAllClearTime
-      ? `Watching ${tvlFmt}. Last lockdown was cleared by the admin at ${lastAllClearTime}.`
-      : `Watching ${tvlFmt}. No lockdowns in recent history.`;
+    statusPill.className = "status-pill live";
+    statusPill.textContent = "Live";
+    sidePill.className = "status-pill live";
+    sidePill.textContent = "Live";
   }
 
-  // Facts row
-  el("fact-tvl").textContent = tvlFmt;
+  el("hero-summary").textContent = lastAllClearTime
+    ? `Lockdowns ${lockdownCount} · Fake reports rejected ${rejectedCount} · Last all clear ${lastAllClearTime}`
+    : `Lockdowns ${lockdownCount} · Fake reports rejected ${rejectedCount}`;
+
+  renderBalanceChart(
+    el("balance-chart-stage"),
+    el("balance-tooltip"),
+    balancePoints,
+    balanceMarkers,
+    activeRange,
+    config.explorerUrl
+  );
+
+  // 2. Tripwires 2x2 grid (current readings only)
+  const twGrid = el("tripwires-grid");
   const nowSecs = Math.floor(Date.now() / 1000);
-  if (snap.oracleLast) {
-    const ageSecs = Math.max(0, nowSecs - Number(snap.oracleLast.timestamp));
-    el("fact-oracle").innerHTML = `<span class="mono">$${formatAmount(snap.oracleLast.price, snap.oracleDecimals, 2)}</span><span class="fact-age">, updated ${escapeHtml(formatAge(ageSecs))}</span>`;
-  } else {
-    el("fact-oracle").textContent = "No price yet";
-  }
-  const armedCount = snap.tripwires.filter((t) => t.enabled).length;
-  el("fact-tripwires").textContent = `${armedCount} armed`;
-
-  // 2. What happened on testnet (incident cards + collapsed Setup)
-  const container = el("incidents-container");
-  if (incidents.length === 0 && setupSteps.length === 0) {
-    container.innerHTML = `<div class="card empty-card">No calls in the last 7 days of testnet history. Run a drill to see Warden respond.</div>`;
-  } else {
-    const incidentHtml = incidents
-      .map((inc) => {
-        const stepsHtml = inc.steps
-          .map((s) => {
-            if (s.kind === "dup_group" && s.dups) {
-              const items = s.dups
-                .map(
-                  (d) => `
-                  <div class="dup-item">
-                    <span class="step-time mono">${escapeHtml(d.timeLabel)}</span>
-                    <span>${escapeHtml(d.text)}</span>
-                    <a class="tx-link" href="${config.explorerUrl}/tx/${d.txHash}" target="_blank" rel="noopener noreferrer">tx</a>
-                  </div>`
-                )
-                .join("");
-              return `
-                <details class="dup-details">
-                  <summary class="dup-summary">
-                    <span class="step-time mono">${escapeHtml(s.timeLabel)}</span>
-                    <span class="dup-count-text">${escapeHtml(s.text)}</span>
-                    <span class="dup-toggle-label"></span>
-                  </summary>
-                  <div class="dup-items">${items}</div>
-                </details>`;
-            }
-            const badgeHtml = s.badge
-              ? `<span class="step-badge">${escapeHtml(s.badge)}</span>`
-              : "";
-            const txHtml = s.txHash
-              ? `<a class="tx-link" href="${config.explorerUrl}/tx/${s.txHash}" target="_blank" rel="noopener noreferrer">tx</a>`
-              : "";
-            return `
-              <div class="step-row">
-                <span class="step-time mono">${escapeHtml(s.timeLabel)}</span>
-                <span class="step-text">${badgeHtml}${escapeHtml(s.text)}</span>
-                ${txHtml}
-              </div>`;
-          })
-          .join("");
-
-        return `
-          <article class="incident-card">
-            <div class="incident-head">
-              <div>
-                <h3 class="incident-title">${escapeHtml(inc.title)}</h3>
-                <div class="incident-meta">${escapeHtml(inc.startTime)}</div>
-              </div>
-              <span class="outcome-pill ${inc.outcomeClass}">${escapeHtml(inc.outcome)}</span>
-            </div>
-            <div class="steps-list">${stepsHtml}</div>
-          </article>`;
-      })
-      .join("");
-
-    const setupHtml =
-      setupSteps.length > 0
-        ? `
-          <details class="collapse-card">
-            <summary class="collapse-summary">
-              <span>Setup (${setupSteps.length} transactions)</span>
-              <span class="collapse-hint">Show</span>
-            </summary>
-            <div class="collapse-body">
-              <div class="steps-list">
-                ${setupSteps
-                  .map(
-                    (s) => `
-                    <div class="step-row">
-                      <span class="step-time mono">${escapeHtml(s.timeLabel)}</span>
-                      <span class="step-text">${escapeHtml(s.text)}</span>
-                      ${s.txHash ? `<a class="tx-link" href="${config.explorerUrl}/tx/${s.txHash}" target="_blank" rel="noopener noreferrer">tx</a>` : ""}
-                    </div>`
-                  )
-                  .join("")}
-              </div>
-            </div>
-          </details>`
-        : "";
-
-    container.innerHTML = incidentHtml + setupHtml;
-  }
-
-  // 3. Tripwires (current readings ONLY, never past trips)
-  const twContainer = el("tripwires-container");
   if (snap.tripwires.length === 0) {
-    twContainer.innerHTML = `<div class="empty-inline">No tripwires are registered for this Ward.</div>`;
-    el("checked-line").hidden = true;
+    twGrid.innerHTML = `<div class="subcard-empty">No tripwires registered for this Ward.</div>`;
+    el("checked-ledger").textContent = "";
   } else {
     const base = snap.tvl + snap.outflow;
     const outflowPct = base > 0n ? Number((snap.outflow * 10000n) / base) / 100 : 0;
 
-    twContainer.innerHTML = snap.tripwires
+    twGrid.innerHTML = snap.tripwires
       .map((tw) => {
         const threshPct = (tw.threshold_bps / 100).toFixed(0);
         const windowSecs = tw.window_ledgers * 5;
@@ -756,170 +861,350 @@ function renderSnapshot(snap: CachedSnapshot, config: DashboardConfig): void {
 
         let name = "Tripwire";
         let rule = "";
+        let metric = "";
         let reading = "";
         let overLimit = false;
-        let pillLabel = "OK";
-        let pillClass = "outcome-resolved";
+        let samples: number[] = [0, 0];
+        let limitVal = 100;
 
         if (tw.kind === "VaultDrain") {
           name = "Drain";
-          rule = `Locks the Ward if more than ${threshPct}% of the vault leaves within about ${windowSecs} seconds.`;
+          rule = `Locks the Ward if more than ${threshPct}% leaves within about ${windowSecs} seconds.`;
           overLimit = snap.outflow > 0n && snap.outflow * 10000n > base * BigInt(tw.threshold_bps);
-          reading = `Current: ${outflowPct.toFixed(2)}% outflow in last ${windowSecs}s.`;
-          if (overLimit) {
-            pillLabel = locked ? "Tripped" : "Over limit";
-            pillClass = locked ? "outcome-lockdown" : "outcome-rejected";
-          }
+          metric = `${outflowPct.toFixed(2)}%`;
+          reading = `0% to ${threshPct}% limit`;
+          limitVal = Number(threshPct) || 20;
+          samples = pushSpark("VaultDrain", outflowPct);
         } else if (tw.kind === "AdminChange") {
           name = "Admin change";
           rule = "Locks the Ward if its admin is changed.";
           overLimit = snap.currentAdmin !== snap.registeredAdmin;
-          reading = overLimit
-            ? "Current: admin differs from the registered admin."
-            : "Current: admin matches the registered admin.";
-          if (overLimit) {
-            pillLabel = locked ? "Tripped" : "Over limit";
-            pillClass = locked ? "outcome-lockdown" : "outcome-rejected";
-          }
+          metric = overLimit ? "Changed" : "Match";
+          reading = overLimit ? "Differs from registered" : "Matches registered admin";
+          limitVal = 1;
+          samples = pushSpark("AdminChange", overLimit ? 1 : 0);
         } else if (tw.kind === "OracleDeviation") {
           name = "Oracle deviation";
           rule = `Locks the Ward if ${sym}/USD moves more than ${threshPct}% within about ${windowSecs} seconds.`;
-          // Anchor deviation window strictly to NOW so past drill spikes do not show as current trips.
           const cutoffNow = BigInt(Math.max(0, nowSecs - windowSecs));
-          const recentInWindow = snap.oracleHistory.filter(
+          const recent = snap.oracleHistory.filter(
             (r) => r.price > 0n && r.timestamp >= cutoffNow
           );
-          let currentMovePct = 0;
-          if (recentInWindow.length >= 2) {
-            let minP = recentInWindow[0].price;
-            let maxP = recentInWindow[0].price;
-            for (const r of recentInWindow) {
+          let movePct = 0;
+          if (recent.length >= 2) {
+            let minP = recent[0].price;
+            let maxP = recent[0].price;
+            for (const r of recent) {
               if (r.price < minP) minP = r.price;
               if (r.price > maxP) maxP = r.price;
             }
-            currentMovePct = Number(((maxP - minP) * 10000n) / minP) / 100;
+            movePct = Number(((maxP - minP) * 10000n) / minP) / 100;
           }
-          overLimit = currentMovePct > tw.threshold_bps / 100;
-          reading = `Current: ${currentMovePct.toFixed(2)}% move in the last ${windowSecs}s.`;
-          if (overLimit) {
-            pillLabel = locked ? "Tripped" : "Over limit";
-            pillClass = locked ? "outcome-lockdown" : "outcome-rejected";
-          }
+          overLimit = movePct > tw.threshold_bps / 100;
+          metric = `${movePct.toFixed(2)}%`;
+          reading = `Move in last ${windowSecs}s`;
+          limitVal = Number(threshPct) || 20;
+          samples = pushSpark("OracleDeviation", movePct);
         } else if (tw.kind === "OracleStale") {
           name = "Oracle stale";
-          rule = `Locks the Ward if the ${sym}/USD price is older than ${windowSecs} seconds.`;
-          if (!snap.oracleLast) {
-            overLimit = true;
-            reading = "Current: no price recorded.";
-          } else {
-            const ageSecs = Math.max(0, nowSecs - Number(snap.oracleLast.timestamp));
-            overLimit = ageSecs > windowSecs;
-            reading = `Current: updated ${formatAge(ageSecs)}.`;
-          }
-          if (overLimit) {
-            pillLabel = locked ? "Tripped" : "Stale";
-            pillClass = locked ? "outcome-lockdown" : "outcome-rejected";
-          }
+          rule = `Locks the Ward if ${sym}/USD is older than ${windowSecs} seconds.`;
+          const ageSecs = snap.oracleLast
+            ? Math.max(0, nowSecs - Number(snap.oracleLast.timestamp))
+            : windowSecs + 1;
+          overLimit = !snap.oracleLast || ageSecs > windowSecs;
+          metric = snap.oracleLast ? formatAge(ageSecs) : "None";
+          reading = `Limit ${windowSecs}s`;
+          limitVal = windowSecs;
+          samples = pushSpark("OracleStale", Math.min(ageSecs, windowSecs * 1.4));
         }
 
-        const extraNote =
-          overLimit && !locked
-            ? " Over limit, no lockdown since the last all clear."
-            : "";
+        const pillClass = overLimit ? (locked ? "lockdown" : "warn") : "live";
+        const pillText = overLimit ? (locked ? "Tripped" : "Over limit") : "OK";
+        const sparkColor = overLimit ? (locked ? "#f43f5e" : "#f59e0b") : "#14d4a8";
 
         return `
-          <div class="tw-row">
-            <div>
-              <h3 class="tw-name">${escapeHtml(name)}</h3>
-              <p class="tw-rule">${escapeHtml(rule)}</p>
-              <p class="tw-reading"><strong>${escapeHtml(reading)}</strong>${escapeHtml(extraNote)}</p>
+          <article class="tw-card">
+            <div class="tw-top">
+              <div>
+                <h3 class="tw-name">${escapeHtml(name)}</h3>
+                <p class="tw-rule">${escapeHtml(rule)}</p>
+              </div>
+              <div class="tw-spark-col">
+                ${renderSparklineSvg(samples, limitVal, sparkColor)}
+                <span class="tw-metric">${escapeHtml(metric)}</span>
+              </div>
             </div>
-            <span class="outcome-pill ${pillClass}">${escapeHtml(pillLabel)}</span>
-          </div>`;
+            <div class="tw-bottom">
+              <span class="tw-reading">${escapeHtml(reading)}</span>
+              <span class="status-pill ${pillClass}">${escapeHtml(pillText)}</span>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+    el("checked-ledger").textContent = `Checked at ledger ${snap.latestLedger}`;
+  }
+
+  // 3. Oracle card
+  const oraclePriceEl = el("oracle-price");
+  const oraclePill = el("oracle-pill");
+  const oracleUpdated = el("oracle-updated");
+  const oracleExp = el<HTMLAnchorElement>("oracle-explorer");
+  if (config.oracleContractId) {
+    oracleExp.hidden = false;
+    oracleExp.href = `${config.explorerUrl}/contract/${config.oracleContractId}`;
+  }
+  const devTw = snap.tripwires.find((t) => t.kind === "OracleDeviation");
+  const staleTw = snap.tripwires.find((t) => t.kind === "OracleStale");
+  const devPct = devTw ? devTw.threshold_bps / 100 : 20;
+  const staleLimit = staleTw ? staleTw.window_ledgers * 5 : 60;
+
+  if (snap.oracleLast) {
+    const ageSecs = Math.max(0, nowSecs - Number(snap.oracleLast.timestamp));
+    oraclePriceEl.textContent = `$${formatAmount(snap.oracleLast.price, snap.oracleDecimals, 2)}`;
+    const isStale = ageSecs > staleLimit;
+    oraclePill.className = isStale ? "status-pill warn" : "status-pill live";
+    oraclePill.textContent = isStale ? "Stale" : "Fresh";
+    oracleUpdated.textContent = `Updated ${formatAge(ageSecs)} · ${formatWatTime(new Date(Number(snap.oracleLast.timestamp) * 1000).toISOString())}`;
+  } else {
+    oraclePriceEl.textContent = "No price";
+    oraclePill.className = "status-pill muted";
+    oraclePill.textContent = "Empty";
+    oracleUpdated.textContent = "No oracle price recorded yet.";
+  }
+
+  renderOracleChart(
+    el("oracle-chart-stage"),
+    el("oracle-tooltip"),
+    oraclePoints,
+    devPct,
+    config.explorerUrl
+  );
+
+  // 4. Incidents expandable list
+  const incList = el("incidents-list");
+  el("incidents-count").textContent = `${incidents.length} drill${incidents.length === 1 ? "" : "s"}`;
+  if (incidents.length === 0 && setupSteps.length === 0) {
+    incList.innerHTML = `<div class="subcard-empty">No calls in testnet history yet. Run a drill to see Warden respond.</div>`;
+  } else {
+    const incHtml = incidents
+      .map((inc, idx) => {
+        const stepsHtml = inc.steps
+          .map((s) => {
+            if (s.kind === "dup_group" && s.dups) {
+              const items = s.dups
+                .map(
+                  (d) => `
+                  <div class="step-row">
+                    <span class="step-time">${escapeHtml(d.timeLabel)}</span>
+                    <span class="step-text">${escapeHtml(d.text)}</span>
+                    <a class="tx-link" href="${config.explorerUrl}/tx/${d.txHash}" target="_blank" rel="noopener noreferrer">tx</a>
+                  </div>`
+                )
+                .join("");
+              return `
+                <details class="dup-wrap">
+                  <summary class="dup-head">
+                    <span class="step-time">${escapeHtml(s.timeLabel)}</span>
+                    <span>${escapeHtml(s.text)}</span>
+                    <span class="dup-toggle"></span>
+                  </summary>
+                  <div class="dup-list">${items}</div>
+                </details>`;
+            }
+            const badge = s.badge
+              ? `<span class="fake-badge">${escapeHtml(s.badge)}</span>`
+              : "";
+            const tx = s.txHash
+              ? `<a class="tx-link" href="${config.explorerUrl}/tx/${s.txHash}" target="_blank" rel="noopener noreferrer">tx</a>`
+              : "";
+            return `
+              <div class="step-row">
+                <span class="step-time">${escapeHtml(s.timeLabel)}</span>
+                <span class="step-text">${badge}${escapeHtml(s.text)}</span>
+                ${tx}
+              </div>`;
+          })
+          .join("");
+
+        return `
+          <details class="incident-item" ${idx === 0 || inc.title === "Oracle spike drill" ? "open" : ""}>
+            <summary class="incident-summary">
+              <div class="incident-left">
+                <span class="incident-title">${escapeHtml(inc.title)}</span>
+                <span class="incident-sub">${escapeHtml(inc.startTime)} · ${inc.stepCount} steps</span>
+              </div>
+              <div class="incident-right">
+                <span class="status-pill ${inc.outcomeClass}">${escapeHtml(inc.outcome)}</span>
+                <span class="incident-chevron" aria-hidden="true">&#8250;</span>
+              </div>
+            </summary>
+            <div class="incident-steps">${stepsHtml}</div>
+          </details>`;
       })
       .join("");
 
-    const checkedLine = el("checked-line");
-    checkedLine.hidden = false;
-    checkedLine.innerHTML = `Checked at ledger <span class="mono">${snap.latestLedger}</span>.`;
+    const setupHtml =
+      setupSteps.length > 0
+        ? `
+          <details class="incident-item">
+            <summary class="incident-summary">
+              <div class="incident-left">
+                <span class="incident-title">Setup</span>
+                <span class="incident-sub">${setupSteps.length} contract setup transactions</span>
+              </div>
+              <div class="incident-right">
+                <span class="status-pill muted">Setup</span>
+                <span class="incident-chevron" aria-hidden="true">&#8250;</span>
+              </div>
+            </summary>
+            <div class="incident-steps">
+              ${setupSteps
+                .map(
+                  (s) => `
+                  <div class="step-row">
+                    <span class="step-time">${escapeHtml(s.timeLabel)}</span>
+                    <span class="step-text">${escapeHtml(s.text)}</span>
+                    ${s.txHash ? `<a class="tx-link" href="${config.explorerUrl}/tx/${s.txHash}" target="_blank" rel="noopener noreferrer">tx</a>` : ""}
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </details>`
+        : "";
+
+    incList.innerHTML = incHtml + setupHtml;
   }
-}
 
-function renderContracts(config: DashboardConfig): void {
-  const rows: { label: string; id?: string }[] = [
-    { label: "Ward", id: config.wardContractId },
-    { label: "Guardian", id: config.guardianContractId },
-    { label: "Oracle (SEP-40)", id: config.oracleContractId },
-    { label: `${config.assetCode ?? "WUSDC"} token`, id: config.tokenContractId },
-  ].filter((r) => Boolean(r.id));
-
-  el("contracts-body").innerHTML = rows
+  // 5. Right sidebar: How Warden works (4-step live checklist)
+  const stepsCheck = [
+    {
+      title: "Tripwires set",
+      sub: `${snap.tripwires.length} rules armed on guardian`,
+      done: snap.tripwires.length > 0,
+    },
+    {
+      title: "Watchers running",
+      sub: `${filtered.length} on-chain events captured`,
+      done: filtered.length > 0,
+    },
+    {
+      title: "Guardian re-checks",
+      sub: `${rejectedCount} fake report rejected on-chain`,
+      done: rejectedCount > 0 || lockdownCount > 0,
+    },
+    {
+      title: "Lockdown and hold",
+      sub: `${lockdownCount} lockdowns verified and cleared`,
+      done: lockdownCount > 0,
+    },
+  ];
+  const doneCount = stepsCheck.filter((s) => s.done).length;
+  el("checklist-count").textContent = `${doneCount} of 4`;
+  el("how-checklist").innerHTML = stepsCheck
     .map(
-      (r) => `
-      <div class="addr-row">
-        <span class="addr-label">${escapeHtml(r.label)}</span>
-        <div class="addr-actions">
-          <button class="addr-copy" type="button" data-copy-addr="${escapeHtml(r.id!)}" title="Copy full address">${escapeHtml(short(r.id!))}</button>
-          <a class="tx-link" href="${config.explorerUrl}/contract/${r.id}" target="_blank" rel="noopener noreferrer">Explorer</a>
+      (s) => `
+      <div class="check-row ${s.done ? "done" : ""}">
+        <span class="check-circle" aria-hidden="true">
+          ${s.done ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ""}
+        </span>
+        <div>
+          <span class="check-title">${escapeHtml(s.title)}</span>
+          <span class="check-sub">${escapeHtml(s.sub)}</span>
         </div>
       </div>`
     )
     .join("");
 
-  document.querySelectorAll<HTMLButtonElement>("[data-copy-addr]").forEach((btn) => {
-    const val = btn.dataset.copyAddr ?? "";
-    const shortVal = short(val);
-    btn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(val);
-        btn.textContent = "Copied";
-        setTimeout(() => {
-          btn.textContent = shortVal;
-        }, 1200);
-      } catch {
-        btn.textContent = shortVal;
+  // 6. Right sidebar: Ward details + copyable contract IDs
+  const holdLedgers = snap.tripwires[0]?.hold_ledgers ?? 10;
+  const wardRows = [
+    { label: "Status", text: locked ? "Paused" : "Live" },
+    { label: "Hold length", text: `~${holdLedgers * 5}s (${holdLedgers} ledgers)` },
+    { label: "Admin", copy: snap.currentAdmin },
+    { label: "Ward", copy: config.wardContractId, contract: true },
+    { label: "Guardian", copy: config.guardianContractId, contract: true },
+    ...(config.oracleContractId ? [{ label: "Oracle", copy: config.oracleContractId, contract: true }] : []),
+    ...(config.tokenContractId ? [{ label: `${assetCode} token`, copy: config.tokenContractId, contract: true }] : []),
+  ];
+  el("ward-kv-list").innerHTML = wardRows
+    .map((r) => {
+      if ("copy" in r && r.copy) {
+        const exp = r.contract
+          ? `<a class="tx-link" href="${config.explorerUrl}/contract/${r.copy}" target="_blank" rel="noopener noreferrer">tx</a>`
+          : "";
+        return `
+          <div class="ward-kv">
+            <span class="ward-kv-label">${escapeHtml(r.label)}</span>
+            <div class="ward-kv-right">
+              <button class="copy-inline" type="button" data-copy="${escapeHtml(r.copy)}" title="Copy full ID">${escapeHtml(short(r.copy))}</button>
+              ${exp}
+            </div>
+          </div>`;
       }
-    });
-  });
-}
+      return `
+        <div class="ward-kv">
+          <span class="ward-kv-label">${escapeHtml(r.label)}</span>
+          <span class="mono" style="font-size:12.5px">${escapeHtml(r.text ?? "")}</span>
+        </div>`;
+    })
+    .join("");
 
-function wireDrillCopyButtons(): void {
-  document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((btn) => {
-    const text = btn.dataset.copy ?? "";
-    btn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        btn.textContent = "Copied";
-        setTimeout(() => {
-          btn.textContent = "Copy";
-        }, 1200);
-      } catch {
-        btn.textContent = "Copy";
-      }
-    });
-  });
-}
-
-async function loadSnapshotEvents(): Promise<RawEvent[]> {
-  try {
-    const res = await fetch("/events-snapshot.json");
-    if (!res.ok) return [];
-    const data = (await res.json()) as { events?: RawEvent[] };
-    return Array.isArray(data.events) ? data.events : [];
-  } catch {
-    return [];
+  // 7. Right sidebar: Live calls (6 latest compact rows)
+  const latestSix = filtered
+    .filter((ev) => !(ev.ns === "guard" && (ev.name === "tw_added" || ev.name === "ward_reg")))
+    .slice(-6)
+    .reverse();
+  const liveList = el("live-calls-list");
+  if (latestSix.length === 0) {
+    liveList.innerHTML = `<div class="side-empty">No recent calls yet.</div>`;
+  } else {
+    liveList.innerHTML = latestSix
+      .map((ev) => {
+        const ageSecs = ev.closedAt
+          ? Math.max(0, Math.floor((Date.now() - new Date(ev.closedAt).getTime()) / 1000))
+          : 0;
+        let title = `${ev.ns}.${ev.name}`;
+        let dot = "muted";
+        if (ev.ns === "guard" && ev.name === "lockdown") {
+          title = `Lockdown (${tripwirePlainName(Number(ev.topics[3] ?? 0))})`;
+          dot = "danger";
+        } else if (ev.name === "all_clr") {
+          title = "All clear";
+          dot = "accent";
+        } else if (ev.ns === "guard" && ev.name === "rejected") {
+          title = "Fake report rejected";
+          dot = "warn";
+        } else if (ev.ns === "guard" && ev.name === "dup_ign") {
+          title = "Duplicate ignored";
+          dot = "muted";
+        } else if (ev.ns === "ward" && ev.name === "withdraw") {
+          title = "Vault withdrawal";
+          dot = "warn";
+        } else if (ev.ns === "ward" && ev.name === "admin_ch") {
+          title = "Admin changed";
+          dot = "warn";
+        } else if (ev.ns === "oracle" && ev.name === "price") {
+          const p = BigInt((ev.value?.price as string | number | bigint) ?? 0);
+          title = `Oracle $${formatAmount(p, snap.oracleDecimals, 2)}`;
+          dot = "accent";
+        }
+        return `
+          <a class="call-mini" href="${config.explorerUrl}/tx/${ev.txHash}" target="_blank" rel="noopener noreferrer">
+            <div class="call-mini-left">
+              <span class="call-dot ${dot}"></span>
+              <div style="min-width:0">
+                <span class="call-mini-title">${escapeHtml(title)}</span>
+                <span class="call-mini-sub">${escapeHtml(formatWatTime(ev.closedAt))}</span>
+              </div>
+            </div>
+            <span class="call-mini-time">${escapeHtml(formatAge(ageSecs))}</span>
+          </a>`;
+      })
+      .join("");
   }
-}
 
-function mergeEventsByTxHash(live: RawEvent[], snapshot: RawEvent[]): RawEvent[] {
-  const liveTxHashes = new Set(live.map((e) => e.txHash));
-  const merged: RawEvent[] = [...live];
-  for (const ev of snapshot) {
-    if (!liveTxHashes.has(ev.txHash)) {
-      merged.push(ev);
-    }
-  }
-  return merged.sort((a, b) => a.ledger - b.ledger || a.id.localeCompare(b.id));
+  wireCopyHandlers();
 }
 
 async function poll(config: DashboardConfig): Promise<void> {
@@ -1031,25 +1316,65 @@ async function poll(config: DashboardConfig): Promise<void> {
       warn.textContent = `Could not reach Stellar testnet right now. Showing last good data from ${formatWatTime(new Date(lastSuccessMs).toISOString())}.`;
     } else {
       warn.textContent = `Could not reach Stellar testnet: ${(err as Error).message}`;
-      el("status-headline").textContent = "Testnet unreachable";
-      el("status-subline").textContent = "Retrying automatically every 5 seconds.";
-      el("incidents-container").innerHTML = `<div class="card empty-card">Could not load incident history right now. Retrying automatically.</div>`;
-      el("tripwires-container").innerHTML = `<div class="empty-inline">Could not load tripwires right now. Retrying automatically.</div>`;
+      el("hero-status-pill").className = "status-pill warn";
+      el("hero-status-pill").textContent = "RPC error";
+      el("hero-summary").textContent = "Retrying automatically every 5 seconds.";
     }
   }
 }
 
-function startUpdatedTicker(): void {
+function wireControls(): void {
+  // Range pills
+  document.querySelectorAll<HTMLButtonElement>(".range-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeRange = (btn.dataset.range as ChartRange) ?? "ALL";
+      document
+        .querySelectorAll(".range-pill")
+        .forEach((b) => b.classList.toggle("active", b === btn));
+      if (lastGood && currentConfig) {
+        renderSnapshot(lastGood, currentConfig);
+      }
+    });
+  });
+
+  // Top nav active pill
+  document.querySelectorAll<HTMLAnchorElement>(".nav-pill").forEach((link) => {
+    link.addEventListener("click", () => {
+      document
+        .querySelectorAll(".nav-pill")
+        .forEach((a) => a.classList.toggle("active", a === link));
+    });
+  });
+
+  // Refresh button
+  el("refresh-btn").addEventListener("click", () => {
+    if (currentConfig) void poll(currentConfig);
+  });
+
+  // Ticker for "Updated Xs ago"
   setInterval(() => {
     if (!lastSuccessMs) return;
     const secs = Math.max(0, Math.floor((Date.now() - lastSuccessMs) / 1000));
-    el("updated-line").textContent = secs < 2 ? "Updated just now" : `Updated ${secs}s ago`;
+    el("updated-line").textContent =
+      secs < 2 ? "Updated just now" : `Updated ${secs}s ago`;
   }, 1000);
+
+  // Re-render SVG charts on resize so text and markers keep 1:1 proportions
+  let resizeTimer: number | undefined;
+  window.addEventListener("resize", () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      if (lastGood && currentConfig) {
+        renderSnapshot(lastGood, currentConfig);
+      }
+    }, 150);
+  });
 }
 
 async function boot(): Promise<void> {
-  wireDrillCopyButtons();
-  startUpdatedTicker();
+  el("greeting-title").textContent = watGreeting();
+  wireControls();
+  wireCopyHandlers();
 
   const [res, snap] = await Promise.all([
     fetch("/config.json"),
@@ -1061,11 +1386,13 @@ async function boot(): Promise<void> {
     throw new Error("Could not load config.json. Run scripts/deploy.sh first.");
   }
   const config = (await res.json()) as DashboardConfig;
-  renderContracts(config);
+  currentConfig = config;
 
   if (!config.guardianContractId || !config.wardContractId) {
-    el("status-headline").textContent = "Contracts not configured";
-    el("status-subline").textContent = "Run scripts/deploy.sh to populate dashboard/public/config.json.";
+    el("hero-status-pill").className = "status-pill warn";
+    el("hero-status-pill").textContent = "Not configured";
+    el("hero-summary").textContent =
+      "Run scripts/deploy.sh to populate dashboard/public/config.json.";
     return;
   }
 
@@ -1076,6 +1403,7 @@ async function boot(): Promise<void> {
 }
 
 boot().catch((err) => {
-  el("status-headline").textContent = "Could not start status page";
-  el("status-subline").textContent = (err as Error).message;
+  el("hero-status-pill").className = "status-pill warn";
+  el("hero-status-pill").textContent = "Error";
+  el("hero-summary").textContent = (err as Error).message;
 });
