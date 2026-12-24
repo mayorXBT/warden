@@ -6,12 +6,12 @@
     <title>Warden: Live on Stellar Testnet</title>
     <meta
       name="description"
-      content="Live Stellar Soroban testnet contracts for Warden. Trigger an oracle spike drill, watch the guardian re-check on-chain, fire lockdown, and reset."
+      content="Live Stellar Soroban testnet status and drill runner for Warden. Trigger an oracle spike, watch the guardian re-check on-chain, fire lockdown, and reset."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="/warden-logo.png" />
@@ -29,7 +29,7 @@
             width="28"
             height="28"
           />
-          <span class="brand-name">warden</span>
+          <span>Warden</span>
         </a>
         <div class="header-actions">
           <a
@@ -56,10 +56,10 @@
       </div>
     </header>
 
-    <main class="container demo-main">
-      <!-- Page Header + Primary Drill Controls -->
-      <section class="demo-head" aria-label="Testnet controls">
-        <div class="demo-head-copy">
+    <main class="container page-main">
+      <!-- Hero & Drill Controls -->
+      <section class="hero-bar" aria-label="Testnet controls">
+        <div class="hero-copy">
           <div class="title-row">
             <h1>Warden Live</h1>
             <span class="live-chip mono" id="live-ledger-chip">
@@ -67,14 +67,14 @@
               <span id="live-ledger-text">Testnet</span>
             </span>
           </div>
-          <p class="demo-sub">
+          <p class="hero-sub">
             Real Soroban contracts on Stellar Testnet. Trigger an oracle spike and watch
-            the guardian re-check on-chain before pausing withdrawals.
+            the guardian reject a fake report, then re-check on-chain and fire lockdown.
           </p>
         </div>
-        <div class="demo-actions">
+        <div class="hero-actions">
           <button class="btn btn-primary" id="run-drill-btn" type="button">
-            Run drill
+            Run oracle spike drill
           </button>
           <button class="btn btn-ghost" id="reset-btn" type="button">
             Reset
@@ -82,15 +82,34 @@
         </div>
       </section>
 
+      <!-- Compact Contract Bar -->
+      <div class="contract-strip" aria-label="Testnet contract addresses">
+        <div class="contract-item">
+          <span class="contract-label">Ward</span>
+          <button class="addr-copy mono" id="ward-addr-copy" type="button" title="Copy Ward address">Loading...</button>
+          <a class="ext-link mono" id="ward-explorer" href="#" target="_blank" rel="noopener noreferrer" hidden>&nearr;</a>
+        </div>
+        <div class="contract-item">
+          <span class="contract-label">Guardian</span>
+          <button class="addr-copy mono" id="guardian-addr-copy" type="button" title="Copy Guardian address">Loading...</button>
+          <a class="ext-link mono" id="guardian-explorer" href="#" target="_blank" rel="noopener noreferrer" hidden>&nearr;</a>
+        </div>
+        <div class="contract-item">
+          <span class="contract-label">SEP-40 Oracle</span>
+          <span class="mono oracle-val" id="oracle-summary">Loading...</span>
+          <a class="ext-link mono" id="oracle-explorer" href="#" target="_blank" rel="noopener noreferrer" hidden>&nearr;</a>
+        </div>
+      </div>
+
       <!-- Inline Notice / RPC Warning -->
       <div class="notice-banner" id="notice-banner" role="status" hidden></div>
 
-      <!-- Live Drill / Reset Stepper (shown while running or right after a run) -->
-      <section class="panel stepper-panel" id="stepper-panel" aria-live="polite" hidden>
-        <div class="panel-head">
+      <!-- Live Drill / Reset Stepper -->
+      <section class="card stepper-card" id="stepper-panel" aria-live="polite" hidden>
+        <div class="stepper-head">
           <div>
             <h2 id="stepper-title">Running oracle spike drill</h2>
-            <p class="panel-sub" id="stepper-sub">
+            <p class="stepper-sub" id="stepper-sub">
               Submitting real transactions to Stellar testnet.
             </p>
           </div>
@@ -101,134 +120,99 @@
         <ol class="step-list" id="step-list"></ol>
       </section>
 
-      <!-- Main One-Screen Grid -->
-      <div class="demo-grid">
-        <!-- Left Column: Ward + Tripwires -->
-        <div class="demo-col-left">
-          <!-- 1. Ward Card -->
-          <section class="panel panel-ward" aria-labelledby="ward-heading">
-            <div class="panel-head">
-              <div>
-                <p class="panel-label">Protected contract</p>
-                <h2 id="ward-heading">WUSDC Ward</h2>
-              </div>
-              <span class="status-pill muted" id="ward-status-tag">
-                <span class="pill-dot" aria-hidden="true"></span>
-                <span>Checking...</span>
-              </span>
+      <!-- STATUS PAGE SECTION -->
+      <section class="status-section" aria-label="Ward status">
+        <!-- 1. Status Banner -->
+        <div class="status-banner armed" id="status-banner" role="status" aria-live="polite">
+          <div class="banner-left">
+            <div class="banner-title" id="banner-title">Checking Demo Ward...</div>
+            <div class="banner-sub" id="banner-sub">
+              Reading live tripwire state from Stellar Testnet
             </div>
-
-            <p class="ward-status-note" id="ward-status-note">
-              Reading live contract state from Stellar Testnet...
-            </p>
-
-            <dl class="kv-list">
-              <div class="kv-row">
-                <dt>Ward</dt>
-                <dd>
-                  <button
-                    class="addr-copy mono"
-                    id="ward-addr-copy"
-                    type="button"
-                    title="Copy Ward address"
-                  >
-                    Loading...
-                  </button>
-                  <a
-                    class="ext-link mono"
-                    id="ward-explorer"
-                    href="#"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    hidden
-                    >Explorer &nearr;</a
-                  >
-                </dd>
-              </div>
-              <div class="kv-row">
-                <dt>Guardian</dt>
-                <dd>
-                  <button
-                    class="addr-copy mono"
-                    id="guardian-addr-copy"
-                    type="button"
-                    title="Copy Guardian address"
-                  >
-                    Loading...
-                  </button>
-                  <a
-                    class="ext-link mono"
-                    id="guardian-explorer"
-                    href="#"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    hidden
-                    >Explorer &nearr;</a
-                  >
-                </dd>
-              </div>
-              <div class="kv-row">
-                <dt>SEP-40 Oracle</dt>
-                <dd>
-                  <span class="mono oracle-val" id="oracle-summary">Loading...</span>
-                  <a
-                    class="ext-link mono"
-                    id="oracle-explorer"
-                    href="#"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    hidden
-                    >Explorer &nearr;</a
-                  >
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <!-- 2. Tripwires Card -->
-          <section class="panel" aria-labelledby="tripwires-heading">
-            <div class="panel-head">
-              <div>
-                <p class="panel-label">Active rules</p>
-                <h2 id="tripwires-heading">Tripwires</h2>
-              </div>
-              <span class="mono panel-meta" id="checked-ledger">Ledger --</span>
-            </div>
-
-            <div class="tripwire-list" id="tripwire-list">
-              <div class="empty-state">Loading active tripwires from guardian...</div>
-            </div>
-          </section>
+          </div>
+          <div class="banner-right mono" id="banner-ledger">ledger --</div>
         </div>
 
-        <!-- Right Column: 3. Calls Live Log -->
-        <section class="panel calls-panel" aria-labelledby="calls-heading">
-          <div class="panel-head">
-            <div>
-              <p class="panel-label">Live watcher feed</p>
-              <h2 id="calls-heading">Calls</h2>
-            </div>
-            <span class="mono panel-meta" id="calls-meta">Polling every 5s</span>
+        <!-- 2. Tripwires (30-square rows) -->
+        <div class="section-head">
+          <div class="section-head-left">
+            <h2>Tripwires</h2>
+            <span class="section-meta">last 30 check windows (10 ledgers each)</span>
           </div>
+          <span class="section-sub-label">Demo Ward (WUSDC vault)</span>
+        </div>
 
-          <div class="calls-table-wrap">
-            <div class="calls-head-row mono" aria-hidden="true">
-              <span>Ledger</span>
-              <span>Rule</span>
-              <span>Result</span>
-              <span class="col-tx">Tx</span>
+        <div class="card tripwires-card" id="tripwires-card">
+          <div class="tw-row" data-tw="VaultDrain">
+            <div class="tw-row-head">
+              <div class="tw-row-title">
+                <span class="tw-name">VaultDrain</span>
+                <span class="tw-pct mono">--</span>
+              </div>
+              <span class="tw-desc">outflow vs TVL</span>
             </div>
-            <div class="calls-list" id="calls-list" role="log" aria-live="polite">
-              <div class="empty-state">Loading watcher checks and on-chain events...</div>
-            </div>
+            <div class="sq-grid" aria-label="VaultDrain last 30 check windows"></div>
           </div>
-        </section>
-      </div>
+          <div class="tw-row" data-tw="AdminChange">
+            <div class="tw-row-head">
+              <div class="tw-row-title">
+                <span class="tw-name">AdminChange</span>
+                <span class="tw-pct mono">--</span>
+              </div>
+              <span class="tw-desc">admin key watch</span>
+            </div>
+            <div class="sq-grid" aria-label="AdminChange last 30 check windows"></div>
+          </div>
+          <div class="tw-row" data-tw="OracleDeviation">
+            <div class="tw-row-head">
+              <div class="tw-row-title">
+                <span class="tw-name">OracleDeviation</span>
+                <span class="tw-pct mono">--</span>
+              </div>
+              <span class="tw-desc">USTRY/USD SEP-40</span>
+            </div>
+            <div class="sq-grid" aria-label="OracleDeviation last 30 check windows"></div>
+          </div>
+          <div class="tw-row" data-tw="OracleStale">
+            <div class="tw-row-head">
+              <div class="tw-row-title">
+                <span class="tw-name">OracleStale</span>
+                <span class="tw-pct mono">--</span>
+              </div>
+              <span class="tw-desc">price freshness</span>
+            </div>
+            <div class="sq-grid" aria-label="OracleStale last 30 check windows"></div>
+          </div>
+        </div>
+
+        <!-- Square Legend -->
+        <div class="legend-row" aria-label="Status legend">
+          <span class="legend-item"><i class="swatch ok"></i>All OK</span>
+          <span class="legend-item"><i class="swatch rejected"></i>Fake report rejected</span>
+          <span class="legend-item"><i class="swatch lockdown"></i>Lockdown fired</span>
+          <span class="legend-item"><i class="swatch nodata"></i>No data</span>
+        </div>
+
+        <!-- Floating Square Tooltip -->
+        <div class="sq-tooltip" id="sq-tooltip" role="tooltip" hidden></div>
+
+        <!-- 3. Calls (Incident-style list) -->
+        <div class="section-head calls-head">
+          <div class="section-head-left">
+            <h2>Calls</h2>
+            <span class="section-meta" id="calls-meta">Polling every 5s</span>
+          </div>
+        </div>
+
+        <div class="card calls-card" id="calls-list" role="log" aria-live="polite">
+          <div class="empty-state">Loading watcher checks and on-chain events...</div>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Built on Stellar Soroban Testnet</span>
+        <span id="footer-meta">Stellar Testnet · Guardian CAX2PQ...EQ6B · Ward CCUQE4...ALMH</span>
         <div class="footer-links">
           <a href="/">Overview</a>
           <a
