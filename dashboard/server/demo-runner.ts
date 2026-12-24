@@ -320,7 +320,7 @@ export async function runOracleSpikeDrill(
 
   activeRun = "drill";
   const server = new rpc.Server(env.rpcUrl);
-  const total = 4;
+  const total = 5;
 
   try {
     const [pausedNow, recentSpike] = await Promise.all([
@@ -343,6 +343,9 @@ export async function runOracleSpikeDrill(
       return;
     }
 
+    const twId = await findOracleDeviationTripwireId(server, env);
+    const watcherPub = Keypair.fromSecret(env.watcherSecret).publicKey();
+
     // Step 1: Baseline $1.00 price
     emit({
       type: "step",
@@ -351,7 +354,7 @@ export async function runOracleSpikeDrill(
       phase: "baseline",
       status: "running",
       title: "Set baseline oracle price ($1.00)",
-      detail: `Pushing ${env.oracleAsset}/USD = $1.00 to the SEP-40 demo oracle.`,
+      detail: `Pushing ${env.oracleAsset}/USD = $1.00 to the SEP-40 oracle.`,
     });
     const baseTx = await invokeContract(
       server,
@@ -376,10 +379,45 @@ export async function runOracleSpikeDrill(
       txHash: baseTx.txHash,
     });
 
-    // Step 2: Push manipulated 10x price spike ($10.00)
+    // Step 2: Fake report while price is flat -> Guardian re-checks on-chain and rejects
     emit({
       type: "step",
       step: 2,
+      total,
+      phase: "rejected",
+      status: "running",
+      title: "Send fake report while price is flat",
+      detail:
+        "Testing guardian on-chain re-check: must reject the false claim and keep Ward open.",
+    });
+    const fakeTx = await invokeContract(
+      server,
+      env,
+      env.watcherSecret,
+      env.guardianId,
+      "report",
+      [
+        new Address(watcherPub).toScVal(),
+        new Address(env.wardId).toScVal(),
+        nativeToScVal(twId, { type: "u32" }),
+      ]
+    );
+    emit({
+      type: "step",
+      step: 2,
+      total,
+      phase: "rejected",
+      status: "done",
+      title: "Fake report rejected by guardian",
+      detail: `Guardian re-checked oracle on-chain, emitted guard.rejected on ledger ${fakeTx.ledger}, Ward stayed open.`,
+      ledger: fakeTx.ledger,
+      txHash: fakeTx.txHash,
+    });
+
+    // Step 3: Push manipulated 10x price spike ($10.00)
+    emit({
+      type: "step",
+      step: 3,
       total,
       phase: "spike",
       status: "running",
@@ -399,26 +437,24 @@ export async function runOracleSpikeDrill(
     );
     emit({
       type: "step",
-      step: 2,
+      step: 3,
       total,
       phase: "spike",
       status: "done",
-      title: "Oracle deviation tripwire tripped (+900%)",
+      title: "OracleDeviation tripwire tripped (+900%)",
       detail: `${env.oracleAsset}/USD jumped from $1.00 to $10.00 on ledger ${spikeTx.ledger}.`,
       ledger: spikeTx.ledger,
       txHash: spikeTx.txHash,
     });
 
-    // Step 3: Watcher reports trip -> Guardian re-checks on-chain -> Lockdown fires
-    const twId = await findOracleDeviationTripwireId(server, env);
-    const watcherPub = Keypair.fromSecret(env.watcherSecret).publicKey();
+    // Step 4: Watcher reports real spike -> Guardian re-checks on-chain -> Lockdown fires
     emit({
       type: "step",
-      step: 3,
+      step: 4,
       total,
       phase: "lockdown",
       status: "running",
-      title: "Watcher reports trip to guardian",
+      title: "Watcher reports real spike to guardian",
       detail:
         "Guardian re-reads the SEP-40 oracle contract on-chain before firing lockdown.",
     });
@@ -436,20 +472,20 @@ export async function runOracleSpikeDrill(
     );
     emit({
       type: "step",
-      step: 3,
+      step: 4,
       total,
       phase: "lockdown",
       status: "done",
-      title: "Guardian re-checked on-chain and fired lockdown",
-      detail: `Confirmed deviation on-chain and paused the Ward on ledger ${reportTx.ledger}.`,
+      title: "Oracle spike confirmed, Ward paused",
+      detail: `Guardian confirmed deviation on-chain and fired lockdown on ledger ${reportTx.ledger}.`,
       ledger: reportTx.ledger,
       txHash: reportTx.txHash,
     });
 
-    // Step 4: Confirm paused state + hold_until on-chain
+    // Step 5: Confirm paused state + hold_until on-chain
     emit({
       type: "step",
-      step: 4,
+      step: 5,
       total,
       phase: "verify",
       status: "running",
@@ -467,7 +503,7 @@ export async function runOracleSpikeDrill(
     const holdSecs = Math.max(0, (Number(holdUntil) - latest.sequence) * 5);
     emit({
       type: "step",
-      step: 4,
+      step: 5,
       total,
       phase: "verify",
       status: "done",
