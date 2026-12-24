@@ -1,29 +1,82 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
+import {
+  getRunnerStatus,
+  runOracleSpikeDrill,
+  runResetWard,
+  type StepEvent,
+} from "./server/demo-runner";
+
+function attachDemoMiddleware(
+  middlewares: {
+    use: (
+      fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void
+    ) => void;
+  }
+): void {
+  middlewares.use((req, res, next) => {
+    const url = (req.url ?? "").split("?")[0];
+
+    if (url === "/app") {
+      res.writeHead(302, { Location: "/app/" });
+      res.end();
+      return;
+    }
+
+    if (url === "/api/demo-status" && req.method === "GET") {
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify(getRunnerStatus()));
+      return;
+    }
+
+    if (
+      (url === "/api/drill" || url === "/api/reset") &&
+      (req.method === "GET" || req.method === "POST")
+    ) {
+      const isSse = req.method === "GET";
+      res.writeHead(200, {
+        "Content-Type": isSse ? "text/event-stream" : "application/x-ndjson",
+        "Cache-Control": "no-store, no-transform",
+        Connection: "keep-alive",
+      });
+      const emit = (ev: StepEvent) => {
+        if (!res.writableEnded) {
+          res.write(
+            isSse
+              ? `data: ${JSON.stringify(ev)}\n\n`
+              : `${JSON.stringify(ev)}\n`
+          );
+        }
+      };
+      const runner =
+        url === "/api/drill" ? runOracleSpikeDrill : runResetWard;
+      runner(emit)
+        .catch((err) => {
+          emit({ type: "error", error: (err as Error).message });
+        })
+        .finally(() => {
+          if (!res.writableEnded) res.end();
+        });
+      return;
+    }
+
+    next();
+  });
+}
 
 export default defineConfig({
   plugins: [
     {
-      name: "app-trailing-slash",
+      name: "warden-demo-api",
       configureServer(server) {
-        server.middlewares.use((req, res, next) => {
-          if (req.url === "/app") {
-            res.writeHead(302, { Location: "/app/" });
-            res.end();
-            return;
-          }
-          next();
-        });
+        attachDemoMiddleware(server.middlewares);
       },
       configurePreviewServer(server) {
-        server.middlewares.use((req, res, next) => {
-          if (req.url === "/app") {
-            res.writeHead(302, { Location: "/app/" });
-            res.end();
-            return;
-          }
-          next();
-        });
+        attachDemoMiddleware(server.middlewares);
       },
     },
   ],
