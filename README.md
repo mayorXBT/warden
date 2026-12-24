@@ -9,7 +9,7 @@
     <a href="https://warden-flax.vercel.app/app/">Live demo</a> ·
     <a href="#how-it-works">How it works</a> ·
     <a href="#headline-drill">Drills</a> ·
-    <a href="#quickstart">Quickstart</a> ·
+    <a href="#quickstart-run-the-demo">Quickstart</a> ·
     <a href="#testnet-deployment">Testnet contracts</a>
   </p>
 
@@ -77,6 +77,15 @@ flowchart LR
     A["Ward Admin"] -->|"after hold: all_clear(ward)"| G
 ```
 
+## Protect your protocol
+
+Connect your own Soroban contract to Warden in 4 steps (full commands and Rust snippet in [`docs/INTEGRATE.md`](docs/INTEGRATE.md)):
+
+1. **Make your contract a Ward**: add `pause`, `unpause`, `is_paused`, and `admin` (plus `tvl` and `outflow_in_window` for `VaultDrain`).
+2. **Register with the guardian**: call `register_ward` and add your tripwires (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`).
+3. **Run a watcher**: point `watcher/` at the guardian; it discovers registered Wards automatically and every report is re-checked on-chain.
+4. **Recover after lockdown**: once the hold ends, the Ward admin runs `guardian.all_clear(ward)` to reopen the contract.
+
 ## Terminology
 
 | Term | Meaning |
@@ -93,7 +102,9 @@ flowchart LR
 | **calls** | Live log of checks, trips, lockdowns, rejections, and all clears |
 | **drills** | Attack scripts proving lockdowns and rejected fake reports on testnet |
 
-## Quickstart
+## Quickstart (run the demo)
+
+These commands deploy and run the local testnet demo (demo Ward, SEP-40 oracle, guardian, and watcher). To integrate your own contract, see [`docs/INTEGRATE.md`](docs/INTEGRATE.md).
 
 ```bash
 git clone https://github.com/mayorXBT/warden.git && cd warden
