@@ -1,8 +1,8 @@
 {
-  "capturedAt": "2026-12-22T13:08:34.458Z",
+  "capturedAt": "2026-12-24T12:52:38.183Z",
   "network": "testnet",
   "deployLedger": 6382190,
-  "latestLedger": 6384251,
+  "latestLedger": 6418619,
   "contracts": {
     "guardian": "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B",
     "ward": "CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH",
@@ -562,6 +562,86 @@
       "value": {
         "admin": "GDH3MMIGKG36HL3OMMM7NC6AAJX7CWUMV65QNLSTTSXXSCILUV5O5Y7H",
         "ledger": 6382255
+      }
+    },
+    {
+      "id": "0027420312463269888-0000000000",
+      "ledger": 6384289,
+      "closedAt": "2026-12-22T13:11:42Z",
+      "txHash": "107dd50b2f1bb1ebe327eb6a61da7921769c2df9b0d5192d01cb5fe6b1fb04d2",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "1000000000000000",
+        "timestamp": "1797945102"
+      }
+    },
+    {
+      "id": "0027420359708020736-0000000000",
+      "ledger": 6384300,
+      "closedAt": "2026-12-22T13:12:37Z",
+      "txHash": "26574b90157bc5cb4aa497acc66f91f8d279086d654cda0d80d5828814674ba4",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "1000000000000000",
+        "timestamp": "1797945157"
+      }
+    },
+    {
+      "id": "0027421639608193024-0000000000",
+      "ledger": 6384598,
+      "closedAt": "2026-12-22T13:37:27Z",
+      "txHash": "efd81055c6aec5da69bd8c671eb4f9148fec4673610a11d12decc6aef88ca17e",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "1000000000000000",
+        "timestamp": "1797946647"
+      }
+    },
+    {
+      "id": "0027421841471672320-0000000000",
+      "ledger": 6384645,
+      "closedAt": "2026-12-22T13:41:22Z",
+      "txHash": "8608f09bdcf3e94d768a378cfed790a88b7a0d0532b1bbd8088c54c125a88df8",
+      "ns": "oracle",
+      "name": "price",
+      "topics": [
+        "oracle",
+        "price",
+        [
+          "Other",
+          "USTRY"
+        ]
+      ],
+      "value": {
+        "price": "1000000000000000",
+        "timestamp": "1797946882"
       }
     }
   ]
