@@ -465,6 +465,59 @@
         </div>
       </section>
 
+      <!-- For Protocols (4-step integration section) -->
+      <section class="band" id="protocols">
+        <div class="container">
+          <div class="band-head-row">
+            <div class="band-head">
+              <span class="eyebrow">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                For Protocols
+              </span>
+              <h2>Protect your protocol <span>in four steps.</span></h2>
+            </div>
+            <a
+              class="btn btn-primary"
+              href="https://github.com/mayorXBT/warden/blob/main/docs/INTEGRATE.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Read the integration guide &rarr;</a
+            >
+          </div>
+
+          <div class="grid-2x2">
+            <div class="info-card">
+              <div class="stack-icon">01</div>
+              <div>
+                <h3>Make your contract a Ward</h3>
+                <p>Expose <code>pause</code>, <code>unpause</code>, <code>is_paused</code>, and <code>admin</code> (plus <code>tvl</code> and <code>outflow_in_window</code> for <code>VaultDrain</code>) and check <code>is_paused()</code> on withdrawals.</p>
+              </div>
+            </div>
+            <div class="info-card">
+              <div class="stack-icon">02</div>
+              <div>
+                <h3>Register with the guardian</h3>
+                <p>Call <code>register_ward</code> and add your tripwires (<code>VaultDrain</code>, <code>AdminChange</code>, <code>OracleDeviation</code>, <code>OracleStale</code>) with your own thresholds and hold length.</p>
+              </div>
+            </div>
+            <div class="info-card">
+              <div class="stack-icon">03</div>
+              <div>
+                <h3>Run a watcher</h3>
+                <p>Start <code>watcher/</code> pointed at the guardian. It discovers registered Wards automatically, and every report is re-checked on-chain.</p>
+              </div>
+            </div>
+            <div class="info-card">
+              <div class="stack-icon">04</div>
+              <div>
+                <h3>Recover after lockdown</h3>
+                <p>Wait out the hold cooldown, then run <code>guardian.all_clear(ward)</code> as the Ward admin to unpause and re-arm your contract.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Live Calls Window Stage -->
       <section class="band">
         <div class="container">
