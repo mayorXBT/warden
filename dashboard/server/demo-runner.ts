@@ -1,0 +1,554 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  Address,
+  BASE_FEE,
+  Contract,
+  Keypair,
+  Networks,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+
+export interface StepEvent {
+  type: "step" | "complete" | "error";
+  step?: number;
+  total?: number;
+  phase?: string;
+  status?: "running" | "done" | "error";
+  title?: string;
+  detail?: string;
+  ledger?: number;
+  txHash?: string;
+  holdUntil?: number;
+  error?: string;
+}
+
+interface RunnerEnv {
+  rpcUrl: string;
+  networkPassphrase: string;
+  guardianId: string;
+  wardId: string;
+  oracleId: string;
+  oracleAsset: string;
+  adminSecret: string;
+  watcherSecret: string;
+}
+
+const BASELINE_PRICE = 100_000_000_000_000n; // $1.00 (14 decimals)
+const SPIKE_PRICE = 1_000_000_000_000_000n; // $10.00 (14 decimals)
+
+let activeRun: string | null = null;
+
+function parseDotEnvFile(filePath: string): Record<string, string> {
+  if (!existsSync(filePath)) return {};
+  const out: Record<string, string> = {};
+  const lines = readFileSync(filePath, "utf8").split(/\r?\n/);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    out[key] = val;
+  }
+  return out;
+}
+
+function loadRunnerEnv(): RunnerEnv | null {
+  const candidates = [
+    resolve(process.cwd(), ".env"),
+    resolve(process.cwd(), "..", ".env"),
+  ];
+  let fileEnv: Record<string, string> = {};
+  for (const p of candidates) {
+    if (existsSync(p)) {
+      fileEnv = parseDotEnvFile(p);
+      break;
+    }
+  }
+
+  const get = (k: string, fallback = ""): string =>
+    (process.env[k] ?? fileEnv[k] ?? fallback).trim();
+
+  const guardianId = get("GUARDIAN_CONTRACT_ID");
+  const wardId = get("WARD_CONTRACT_ID");
+  const oracleId = get("ORACLE_CONTRACT_ID");
+  const adminSecret = get("ADMIN_SECRET");
+  const watcherSecret = get("WATCHER_SECRET");
+
+  if (!guardianId || !wardId || !oracleId || !adminSecret || !watcherSecret) {
+    return null;
+  }
+
+  return {
+    rpcUrl: get("STELLAR_RPC_URL", "https://soroban-testnet.stellar.org"),
+    networkPassphrase: get("STELLAR_NETWORK_PASSPHRASE", Networks.TESTNET),
+    guardianId,
+    wardId,
+    oracleId,
+    oracleAsset: get("ORACLE_ASSET_SYMBOL", "USTRY"),
+    adminSecret,
+    watcherSecret,
+  };
+}
+
+export function getRunnerStatus(): { available: boolean; busy: boolean } {
+  return {
+    available: loadRunnerEnv() !== null,
+    busy: activeRun !== null,
+  };
+}
+
+function encodeOtherAsset(symbol: string): xdr.ScVal {
+  return xdr.ScVal.scvVec([
+    xdr.ScVal.scvSymbol("Other"),
+    xdr.ScVal.scvSymbol(symbol),
+  ]);
+}
+
+async function simulateRead<T>(
+  server: rpc.Server,
+  env: RunnerEnv,
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[] = []
+): Promise<T> {
+  const kp = Keypair.fromSecret(env.watcherSecret);
+  const account = await server.getAccount(kp.publicKey());
+  const contract = new Contract(contractId);
+  const tx = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: env.networkPassphrase,
+  })
+    .addOperation(contract.call(method, ...args))
+    .setTimeout(30)
+    .build();
+
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new Error(`${method} simulation failed: ${sim.error}`);
+  }
+  if (!sim.result) {
+    throw new Error(`${method} returned no result`);
+  }
+  return scValToNative(sim.result.retval) as T;
+}
+
+async function invokeContract(
+  server: rpc.Server,
+  env: RunnerEnv,
+  signerSecret: string,
+  contractId: string,
+  method: string,
+  args: xdr.ScVal[]
+): Promise<{ txHash: string; ledger: number; returnValue: unknown }> {
+  const kp = Keypair.fromSecret(signerSecret);
+  const account = await server.getAccount(kp.publicKey());
+  const contract = new Contract(contractId);
+  const tx = new TransactionBuilder(account, {
+    fee: BASE_FEE,
+    networkPassphrase: env.networkPassphrase,
+  })
+    .addOperation(contract.call(method, ...args))
+    .setTimeout(60)
+    .build();
+
+  const prepared = await server.prepareTransaction(tx);
+  prepared.sign(kp);
+
+  const sendRes = await server.sendTransaction(prepared);
+  if (sendRes.status === "ERROR") {
+    throw new Error(`${method} rejected by RPC: ${JSON.stringify(sendRes.errorResult)}`);
+  }
+
+  const txHash = sendRes.hash;
+  for (let i = 0; i < 35; i++) {
+    const res = await server.getTransaction(txHash);
+    if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+      return {
+        txHash,
+        ledger: res.ledger,
+        returnValue: res.returnValue ? scValToNative(res.returnValue) : undefined,
+      };
+    }
+    if (res.status === rpc.Api.GetTransactionStatus.FAILED) {
+      throw new Error(`${method} failed on-chain (tx ${txHash})`);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`Timed out waiting for ${method} (tx ${txHash})`);
+}
+
+async function findOracleDeviationTripwireId(
+  server: rpc.Server,
+  env: RunnerEnv
+): Promise<number> {
+  const raw = await simulateRead<Record<string, unknown>[]>(
+    server,
+    env,
+    env.guardianId,
+    "list_tripwires",
+    [new Address(env.wardId).toScVal()]
+  );
+  if (Array.isArray(raw)) {
+    for (const tw of raw) {
+      const kind = Array.isArray(tw.kind) ? String(tw.kind[0]) : String(tw.kind);
+      if (kind === "OracleDeviation") {
+        return Number(tw.id);
+      }
+    }
+  }
+  return 3;
+}
+
+export async function runOracleSpikeDrill(
+  emit: (event: StepEvent) => void
+): Promise<void> {
+  const env = loadRunnerEnv();
+  if (!env) {
+    emit({
+      type: "error",
+      error:
+        "Server-side testnet keys are not configured. Run ./drills/oracle-spike.sh from the repo root.",
+    });
+    return;
+  }
+  if (activeRun) {
+    emit({
+      type: "error",
+      error: `A ${activeRun} is already running. Wait for it to finish.`,
+    });
+    return;
+  }
+
+  activeRun = "drill";
+  const server = new rpc.Server(env.rpcUrl);
+  const total = 4;
+
+  try {
+    const pausedNow = await simulateRead<boolean>(
+      server,
+      env,
+      env.wardId,
+      "is_paused"
+    );
+    if (pausedNow) {
+      emit({
+        type: "error",
+        error: "Ward is already in lockdown. Click Reset to re-arm first.",
+      });
+      return;
+    }
+
+    // Step 1: Baseline $1.00 price
+    emit({
+      type: "step",
+      step: 1,
+      total,
+      phase: "baseline",
+      status: "running",
+      title: "Set baseline oracle price ($1.00)",
+      detail: `Pushing ${env.oracleAsset}/USD = $1.00 to the SEP-40 demo oracle.`,
+    });
+    const baseTx = await invokeContract(
+      server,
+      env,
+      env.adminSecret,
+      env.oracleId,
+      "push_price",
+      [
+        encodeOtherAsset(env.oracleAsset),
+        nativeToScVal(BASELINE_PRICE, { type: "i128" }),
+      ]
+    );
+    emit({
+      type: "step",
+      step: 1,
+      total,
+      phase: "baseline",
+      status: "done",
+      title: "Baseline oracle price set ($1.00)",
+      detail: `${env.oracleAsset}/USD recorded at $1.00 on ledger ${baseTx.ledger}.`,
+      ledger: baseTx.ledger,
+      txHash: baseTx.txHash,
+    });
+
+    // Step 2: Push manipulated 10x price spike ($10.00)
+    emit({
+      type: "step",
+      step: 2,
+      total,
+      phase: "spike",
+      status: "running",
+      title: "Push 10x oracle spike ($10.00)",
+      detail: `Simulating a +900% ${env.oracleAsset}/USD price jump past the 20% tripwire.`,
+    });
+    const spikeTx = await invokeContract(
+      server,
+      env,
+      env.adminSecret,
+      env.oracleId,
+      "push_price",
+      [
+        encodeOtherAsset(env.oracleAsset),
+        nativeToScVal(SPIKE_PRICE, { type: "i128" }),
+      ]
+    );
+    emit({
+      type: "step",
+      step: 2,
+      total,
+      phase: "spike",
+      status: "done",
+      title: "Oracle deviation tripwire tripped (+900%)",
+      detail: `${env.oracleAsset}/USD jumped from $1.00 to $10.00 on ledger ${spikeTx.ledger}.`,
+      ledger: spikeTx.ledger,
+      txHash: spikeTx.txHash,
+    });
+
+    // Step 3: Watcher reports trip -> Guardian re-checks on-chain -> Lockdown fires
+    const twId = await findOracleDeviationTripwireId(server, env);
+    const watcherPub = Keypair.fromSecret(env.watcherSecret).publicKey();
+    emit({
+      type: "step",
+      step: 3,
+      total,
+      phase: "lockdown",
+      status: "running",
+      title: "Watcher reports trip to guardian",
+      detail:
+        "Guardian re-reads the SEP-40 oracle contract on-chain before firing lockdown.",
+    });
+    const reportTx = await invokeContract(
+      server,
+      env,
+      env.watcherSecret,
+      env.guardianId,
+      "report",
+      [
+        new Address(watcherPub).toScVal(),
+        new Address(env.wardId).toScVal(),
+        nativeToScVal(twId, { type: "u32" }),
+      ]
+    );
+    emit({
+      type: "step",
+      step: 3,
+      total,
+      phase: "lockdown",
+      status: "done",
+      title: "Guardian re-checked on-chain and fired lockdown",
+      detail: `Confirmed deviation on-chain and paused the Ward on ledger ${reportTx.ledger}.`,
+      ledger: reportTx.ledger,
+      txHash: reportTx.txHash,
+    });
+
+    // Step 4: Confirm paused state + hold_until on-chain
+    emit({
+      type: "step",
+      step: 4,
+      total,
+      phase: "verify",
+      status: "running",
+      title: "Confirm Ward lockdown on-chain",
+      detail: "Reading is_paused and hold_until directly from the Ward contract.",
+    });
+    const [isPaused, holdUntil, latest] = await Promise.all([
+      simulateRead<boolean>(server, env, env.wardId, "is_paused"),
+      simulateRead<number>(server, env, env.wardId, "hold_until"),
+      server.getLatestLedger(),
+    ]);
+    if (!isPaused) {
+      throw new Error("Ward did not enter lockdown after guardian report.");
+    }
+    const holdSecs = Math.max(0, (Number(holdUntil) - latest.sequence) * 5);
+    emit({
+      type: "step",
+      step: 4,
+      total,
+      phase: "verify",
+      status: "done",
+      title: "Ward is in lockdown",
+      detail: `Withdrawals blocked. Hold runs until ledger ${holdUntil} (~${holdSecs}s).`,
+      ledger: latest.sequence,
+      holdUntil: Number(holdUntil),
+    });
+
+    emit({ type: "complete" });
+  } catch (err) {
+    emit({
+      type: "error",
+      error: (err as Error).message || "Drill failed on testnet.",
+    });
+  } finally {
+    activeRun = null;
+  }
+}
+
+export async function runResetWard(
+  emit: (event: StepEvent) => void
+): Promise<void> {
+  const env = loadRunnerEnv();
+  if (!env) {
+    emit({
+      type: "error",
+      error:
+        "Server-side testnet keys are not configured. Run ./drills/all-clear.sh from the repo root.",
+    });
+    return;
+  }
+  if (activeRun) {
+    emit({
+      type: "error",
+      error: `A ${activeRun} is already running. Wait for it to finish.`,
+    });
+    return;
+  }
+
+  activeRun = "reset";
+  const server = new rpc.Server(env.rpcUrl);
+  const total = 3;
+
+  try {
+    // Step 1: Restore oracle to $1.00
+    emit({
+      type: "step",
+      step: 1,
+      total,
+      phase: "oracle_reset",
+      status: "running",
+      title: "Restore oracle price ($1.00)",
+      detail: `Pushing fresh ${env.oracleAsset}/USD = $1.00 so oracle tripwires return to OK.`,
+    });
+    const priceTx = await invokeContract(
+      server,
+      env,
+      env.adminSecret,
+      env.oracleId,
+      "push_price",
+      [
+        encodeOtherAsset(env.oracleAsset),
+        nativeToScVal(BASELINE_PRICE, { type: "i128" }),
+      ]
+    );
+    emit({
+      type: "step",
+      step: 1,
+      total,
+      phase: "oracle_reset",
+      status: "done",
+      title: "Oracle restored to $1.00",
+      detail: `Fresh ${env.oracleAsset}/USD price written on ledger ${priceTx.ledger}.`,
+      ledger: priceTx.ledger,
+      txHash: priceTx.txHash,
+    });
+
+    // Step 2: Check paused state & wait for hold if active
+    const [paused, holdUntil] = await Promise.all([
+      simulateRead<boolean>(server, env, env.wardId, "is_paused"),
+      simulateRead<number>(server, env, env.wardId, "hold_until"),
+    ]);
+
+    if (!paused) {
+      emit({
+        type: "step",
+        step: 2,
+        total,
+        phase: "hold",
+        status: "done",
+        title: "No active hold",
+        detail: "Ward is already open.",
+      });
+      emit({
+        type: "step",
+        step: 3,
+        total,
+        phase: "all_clear",
+        status: "done",
+        title: "Ward is armed",
+        detail: "Ready for another drill.",
+      });
+      emit({ type: "complete" });
+      return;
+    }
+
+    const targetLedger = Number(holdUntil);
+    let latest = await server.getLatestLedger();
+    while (latest.sequence <= targetLedger) {
+      const remLedgers = targetLedger - latest.sequence + 1;
+      emit({
+        type: "step",
+        step: 2,
+        total,
+        phase: "hold",
+        status: "running",
+        title: "Waiting for hold to end",
+        detail: `Ledger ${latest.sequence} of ${targetLedger} (~${remLedgers * 5}s left).`,
+        ledger: latest.sequence,
+        holdUntil: targetLedger,
+      });
+      await new Promise((r) => setTimeout(r, 3000));
+      latest = await server.getLatestLedger();
+    }
+    emit({
+      type: "step",
+      step: 2,
+      total,
+      phase: "hold",
+      status: "done",
+      title: "Hold ended",
+      detail: `Passed hold ledger ${targetLedger} (now at ${latest.sequence}).`,
+      ledger: latest.sequence,
+    });
+
+    // Step 3: Admin calls guardian.all_clear(ward)
+    emit({
+      type: "step",
+      step: 3,
+      total,
+      phase: "all_clear",
+      status: "running",
+      title: "Admin sends all clear",
+      detail: "Calling guardian.all_clear(ward) to reopen and re-arm the Ward.",
+    });
+    const clearTx = await invokeContract(
+      server,
+      env,
+      env.adminSecret,
+      env.guardianId,
+      "all_clear",
+      [new Address(env.wardId).toScVal()]
+    );
+    emit({
+      type: "step",
+      step: 3,
+      total,
+      phase: "all_clear",
+      status: "done",
+      title: "Ward re-armed (all clear)",
+      detail: `Lockdown cleared on ledger ${clearTx.ledger}. Ready for the next drill.`,
+      ledger: clearTx.ledger,
+      txHash: clearTx.txHash,
+    });
+
+    emit({ type: "complete" });
+  } catch (err) {
+    emit({
+      type: "error",
+      error: (err as Error).message || "Reset failed on testnet.",
+    });
+  } finally {
+    activeRun = null;
+  }
+}
