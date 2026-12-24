@@ -540,6 +540,16 @@
     grid-template-columns: 64px minmax(0, 1fr) 74px 36px;
     gap: 6px;
     padding: 9px 10px;
+    align-items: start;
+  }
+
+  .call-rule-name,
+  .call-rule-detail {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
   }
 
   .step-item {
