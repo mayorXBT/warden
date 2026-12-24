@@ -723,14 +723,43 @@ body {
   color: var(--text);
 }
 
+.footer-contract {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.footer-contract:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 /* Responsive (390px mobile) */
 @media (max-width: 640px) {
   .container {
     padding: 0 16px;
   }
 
+  .header-inner {
+    height: auto;
+    min-height: 60px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-actions .btn-sm {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
   .page-main {
-    padding-top: 20px;
+    padding-top: 18px;
   }
 
   .hero-bar {

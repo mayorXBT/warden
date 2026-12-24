@@ -894,45 +894,13 @@ async function poll(config: DashboardConfig): Promise<void> {
         }))
       : [];
 
-    // Header & Contract bar
-    el("live-ledger-text").textContent = `Testnet · #${latestLedger}`;
-    el("net-dot").className = isPaused
-      ? "status-dot danger pulse"
-      : isActionRunning
-        ? "status-dot warn pulse"
-        : "status-dot accent pulse";
-
-    wireCopyButton(
-      el<HTMLButtonElement>("ward-addr-copy"),
-      config.wardContractId
-    );
-    const wardExp = el<HTMLAnchorElement>("ward-explorer");
-    wardExp.hidden = false;
-    wardExp.href = `${config.explorerUrl}/contract/${config.wardContractId}`;
-
-    wireCopyButton(
-      el<HTMLButtonElement>("guardian-addr-copy"),
-      config.guardianContractId
-    );
-    const guardExp = el<HTMLAnchorElement>("guardian-explorer");
-    guardExp.hidden = false;
-    guardExp.href = `${config.explorerUrl}/contract/${config.guardianContractId}`;
+    // Footer contract links
+    el("footer-meta").innerHTML = `Stellar Testnet · Guardian <a class="footer-contract" href="${config.explorerUrl}/contract/${config.guardianContractId}" target="_blank" rel="noopener noreferrer">${shortAddr(config.guardianContractId)}</a> · Ward <a class="footer-contract" href="${config.explorerUrl}/contract/${config.wardContractId}" target="_blank" rel="noopener noreferrer">${shortAddr(config.wardContractId)}</a>`;
 
     const nowSecs = Math.floor(Date.now() / 1000);
     const oracleAgeSecs = oracleLast
       ? Math.max(0, nowSecs - Number(oracleLast.timestamp))
       : null;
-    el("oracle-summary").textContent = oracleLast
-      ? `${oracleAsset}/USD ${formatPrice(oracleLast.price, oracleDecimals)} · ${formatAge(oracleAgeSecs ?? 0)}`
-      : "No price";
-    if (oracleId) {
-      const oracleExp = el<HTMLAnchorElement>("oracle-explorer");
-      oracleExp.hidden = false;
-      oracleExp.href = `${config.explorerUrl}/contract/${oracleId}`;
-    }
-
-    el("footer-meta").textContent =
-      `Stellar Testnet · Guardian ${shortAddr(config.guardianContractId)} · Ward ${shortAddr(config.wardContractId)}`;
 
     updateActionButtons(isPaused);
 
