@@ -144,20 +144,24 @@ npm --prefix watcher run watch:keepalive
 
 `./drills/oracle-stale.sh` automatically pauses keep-alive while it runs (using `watcher/.keepalive.pause`) so the feed can go stale and trigger a real lockdown, then resumes keep-alive on exit.
 
-## Landing page and live dashboard
+## Live demo
 
-`dashboard/` is a read-only multi-page Vite + TypeScript app using `@stellar/stellar-sdk 17.4.0` (no wallet, no private keys, no signing in the browser):
+`dashboard/` is a two-page Vite + TypeScript site (`/` landing page and `/app` live demo) built on `@stellar/stellar-sdk 17.4.0`. No private keys or signing ever touch the browser.
 
-- **`/` (Landing page)**: Terminal hero typing out the real oracle-spike lockdown sequence, YieldBlox motivation with sources, 4-step architecture showing why fake reports are rejected, tripwire specs, verified testnet drill hashes, and a short Rust pause-hook snippet.
-- **`/app` (Live status dashboard)**: Single-column plain-English status view reading real events across `guardian`, `ward`, and `oracle` contracts every 5 seconds. Shows current Ward state (`Ward is live`, `Ward is in lockdown`, or `Hold is over, waiting for all clear`), `WUSDC` protected balance, live `USTRY/USD` oracle price, incident cards in WAT (with folded duplicate hold reports and a `Fake report rejected` badge), live tripwire readings, copyable drill commands, and collapsible contract addresses.
+- **`/` (Landing page)**: Terminal hero showing the oracle-spike lockdown sequence, YieldBlox motivation, 4-step architecture, tripwire specs, testnet proof hashes, and the Rust pause hook.
+- **`/app` (Live demo)**: One-screen live testnet verifier for judges:
+  - **Ward card**: Protected `WUSDC` demo Ward status (`Armed` or `In lockdown` with hold countdown), plus Ward, guardian, and oracle addresses linked to Stellar Expert testnet.
+  - **Tripwires**: Active oracle rules (`Oracle deviation` and `Stale oracle`) with on-chain thresholds and live `OK` / `Tripped` state.
+  - **Calls**: Live watcher feed polled every 5 seconds (newest first) showing ledger number, rule, result, and Stellar Expert `tx` links whenever the guardian acts. Falls back to `dashboard/public/events-snapshot.json` when live RPC history is slow or outside retention.
+  - **Run drill & Reset**: Click **Run drill** to fire a real 10x `USTRY/USD` oracle spike on testnet (`$1.00 -> $10.00`), watch the tripwire trip, the guardian re-check on-chain, and lockdown pause the Ward step by step. Click **Reset** to restore the oracle to `$1.00`, wait for the hold to end, and call `all_clear` so the Ward re-arms.
 
-Run it locally:
+Run the live demo locally (reads testnet keys from `.env` strictly on the server side via `/api/drill` and `/api/reset`):
 
 ```bash
 cd dashboard
 npm install
 npm run dev
-# Open http://localhost:5173/ (landing) and http://localhost:5173/app (dashboard)
+# Open http://localhost:5173/ (landing) and http://localhost:5173/app (live demo)
 ```
 
 For a production build preview:
@@ -167,13 +171,13 @@ npm run build
 npm run preview -- --port 4173
 ```
 
-It reads contract IDs and `deployLedger` from `dashboard/public/config.json` (no secrets). Because Stellar testnet RPC keeps roughly 7 days of event history, `/app` merges live RPC events with a committed fallback snapshot (`dashboard/public/events-snapshot.json`, deduplicated by transaction hash). Refresh the snapshot after running new drills:
+Refresh the committed fallback snapshot after running new drills:
 
 ```bash
 node scripts/snapshot-events.mjs
 ```
 
-Deploy to Vercel by setting the project root directory to `dashboard`; `vercel.json` handles rewrites for both `/` and `/app`.
+Deploy to Vercel with the project root set to `dashboard`. `vercel.json` routes `/`, `/app`, and `/api/*`. If `ADMIN_SECRET` and `WATCHER_SECRET` are not set in the host environment, `/app` remains fully live in read-only mode and drills can be triggered from the CLI (`./drills/oracle-spike.sh` and `./drills/all-clear.sh`).
 
 ## What's mocked
 
