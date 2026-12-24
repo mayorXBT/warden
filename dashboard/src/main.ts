@@ -696,7 +696,7 @@ function renderStatusBanner(
     return;
   }
 
-  // Armed: hide the top alert strip and show quiet inline status (status.claude.com style)
+  // Armed: hide the top alert strip and show quiet inline status
   banner.hidden = true;
   inlineDot.className =
     okTripwiresCount === 4 ? "status-dot accent" : "status-dot warn";
@@ -801,7 +801,7 @@ function renderIncidentsList(
   const nextKeys = new Set<string>();
   const isFirstRender = renderedIncidentKeys.size === 0;
 
-  // Group calls by date heading (status.claude.com Past Incidents style)
+  // Group calls by date heading
   const groups = new Map<string, IncidentRow[]>();
   for (const row of rows) {
     const label = formatDateHeading(row.tsMs);

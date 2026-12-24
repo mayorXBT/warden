@@ -281,7 +281,7 @@ body {
   white-space: nowrap;
 }
 
-/* Section Headers (status.claude.com inspired) */
+/* Section Headers */
 .section-head {
   display: flex;
   align-items: center;
