@@ -6,6 +6,7 @@
   <p>Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.</p>
 
   <p>
+    <a href="https://youtu.be/weIYeybfvq8">Demo video</a> ·
     <a href="https://warden.cefo.dev/app/">Live demo</a> ·
     <a href="https://warden.cefo.dev/docs/">Docs</a> ·
     <a href="#how-it-works">How it works</a> ·
@@ -22,6 +23,10 @@
 
 > [!IMPORTANT]
 > **Every watcher report is re-checked on-chain by the guardian before a lockdown fires: a buggy or malicious watcher can never freeze a protocol on its own.**
+
+## Demo video
+
+[![Watch the Warden demo](https://img.youtube.com/vi/weIYeybfvq8/maxresdefault.jpg)](https://youtu.be/weIYeybfvq8)
 
 ## Why Warden
 
