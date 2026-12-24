@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { runOracleSpikeDrill, type StepEvent } from "../server/demo-runner";
+import { runOracleSpikeDrill, type StepEvent } from "../server/demo-runner.js";
 
 export default async function handler(
   req: IncomingMessage,

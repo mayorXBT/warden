@@ -1,0 +1,14 @@
+name: Oracle Keep-Alive
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Warden oracle keep-alive endpoint
+        run: |
+          curl --fail --silent --show-error https://warden-flax.vercel.app/api/keepalive

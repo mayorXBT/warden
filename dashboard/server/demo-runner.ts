@@ -27,6 +27,15 @@ export interface StepEvent {
   error?: string;
 }
 
+interface PublicConfig {
+  rpcUrl?: string;
+  networkPassphrase?: string;
+  guardianContractId?: string;
+  wardContractId?: string;
+  oracleContractId?: string;
+  oracleAssetSymbol?: string;
+}
+
 interface RunnerEnv {
   rpcUrl: string;
   networkPassphrase: string;
@@ -40,6 +49,9 @@ interface RunnerEnv {
 
 const BASELINE_PRICE = 100_000_000_000_000n; // $1.00 (14 decimals)
 const SPIKE_PRICE = 1_000_000_000_000_000n; // $10.00 (14 decimals)
+const KEEPALIVE_STALE_SECS = 35;
+const SPIKE_COOLDOWN_SECS = 60;
+const RESET_HOLD_WAIT_BUDGET_MS = 46_000;
 
 let activeRun: string | null = null;
 
@@ -65,25 +77,43 @@ function parseDotEnvFile(filePath: string): Record<string, string> {
   return out;
 }
 
+function loadPublicConfig(): PublicConfig {
+  const candidates: (string | URL)[] = [
+    new URL("../public/config.json", import.meta.url),
+    resolve(process.cwd(), "public/config.json"),
+    resolve(process.cwd(), "dashboard/public/config.json"),
+  ];
+  for (const target of candidates) {
+    try {
+      const raw = readFileSync(target, "utf8");
+      return JSON.parse(raw) as PublicConfig;
+    } catch {
+      // Try next path
+    }
+  }
+  return {};
+}
+
 function loadRunnerEnv(): RunnerEnv | null {
-  const candidates = [
+  const envCandidates = [
     resolve(process.cwd(), ".env"),
     resolve(process.cwd(), "..", ".env"),
   ];
   let fileEnv: Record<string, string> = {};
-  for (const p of candidates) {
+  for (const p of envCandidates) {
     if (existsSync(p)) {
       fileEnv = parseDotEnvFile(p);
       break;
     }
   }
 
+  const pub = loadPublicConfig();
   const get = (k: string, fallback = ""): string =>
     (process.env[k] ?? fileEnv[k] ?? fallback).trim();
 
-  const guardianId = get("GUARDIAN_CONTRACT_ID");
-  const wardId = get("WARD_CONTRACT_ID");
-  const oracleId = get("ORACLE_CONTRACT_ID");
+  const guardianId = get("GUARDIAN_CONTRACT_ID", pub.guardianContractId ?? "");
+  const wardId = get("WARD_CONTRACT_ID", pub.wardContractId ?? "");
+  const oracleId = get("ORACLE_CONTRACT_ID", pub.oracleContractId ?? "");
   const adminSecret = get("ADMIN_SECRET");
   const watcherSecret = get("WATCHER_SECRET");
 
@@ -92,12 +122,18 @@ function loadRunnerEnv(): RunnerEnv | null {
   }
 
   return {
-    rpcUrl: get("STELLAR_RPC_URL", "https://soroban-testnet.stellar.org"),
-    networkPassphrase: get("STELLAR_NETWORK_PASSPHRASE", Networks.TESTNET),
+    rpcUrl: get(
+      "STELLAR_RPC_URL",
+      pub.rpcUrl || "https://soroban-testnet.stellar.org"
+    ),
+    networkPassphrase: get(
+      "STELLAR_NETWORK_PASSPHRASE",
+      pub.networkPassphrase || Networks.TESTNET
+    ),
     guardianId,
     wardId,
     oracleId,
-    oracleAsset: get("ORACLE_ASSET_SYMBOL", "USTRY"),
+    oracleAsset: get("ORACLE_ASSET_SYMBOL", pub.oracleAssetSymbol || "USTRY"),
     adminSecret,
     watcherSecret,
   };
@@ -169,7 +205,9 @@ async function invokeContract(
 
   const sendRes = await server.sendTransaction(prepared);
   if (sendRes.status === "ERROR") {
-    throw new Error(`${method} rejected by RPC: ${JSON.stringify(sendRes.errorResult)}`);
+    throw new Error(
+      `${method} rejected by RPC: ${JSON.stringify(sendRes.errorResult)}`
+    );
   }
 
   const txHash = sendRes.hash;
@@ -188,6 +226,48 @@ async function invokeContract(
     await new Promise((r) => setTimeout(r, 1000));
   }
   throw new Error(`Timed out waiting for ${method} (tx ${txHash})`);
+}
+
+async function hasRecentOracleSpike(
+  server: rpc.Server,
+  env: RunnerEnv
+): Promise<boolean> {
+  try {
+    const raw = await simulateRead<Record<string, unknown>[] | null>(
+      server,
+      env,
+      env.oracleId,
+      "prices",
+      [encodeOtherAsset(env.oracleAsset), nativeToScVal(6, { type: "u32" })]
+    );
+    if (!Array.isArray(raw) || raw.length < 2) return false;
+    const records = raw.map((r) => ({
+      price: BigInt(r.price as bigint | number | string),
+      timestamp: BigInt(r.timestamp as bigint | number | string),
+    }));
+    let latest = records[0];
+    for (const r of records) {
+      if (r.timestamp > latest.timestamp) latest = r;
+    }
+    const nowBig = BigInt(Math.floor(Date.now() / 1000));
+    const cutoff =
+      nowBig > BigInt(SPIKE_COOLDOWN_SECS)
+        ? nowBig - BigInt(SPIKE_COOLDOWN_SECS)
+        : 0n;
+    if (latest.timestamp < cutoff) return false;
+
+    for (const r of records) {
+      if (r.price <= 0n || r.timestamp < cutoff) continue;
+      const diff =
+        latest.price >= r.price ? latest.price - r.price : r.price - latest.price;
+      if (diff * 10_000n > r.price * 2_000n) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 async function findOracleDeviationTripwireId(
@@ -219,8 +299,7 @@ export async function runOracleSpikeDrill(
   if (!env) {
     emit({
       type: "error",
-      error:
-        "Server-side testnet keys are not configured. Run ./drills/oracle-spike.sh from the repo root.",
+      error: "Live drills are temporarily unavailable.",
     });
     return;
   }
@@ -237,16 +316,22 @@ export async function runOracleSpikeDrill(
   const total = 4;
 
   try {
-    const pausedNow = await simulateRead<boolean>(
-      server,
-      env,
-      env.wardId,
-      "is_paused"
-    );
+    const [pausedNow, recentSpike] = await Promise.all([
+      simulateRead<boolean>(server, env, env.wardId, "is_paused"),
+      hasRecentOracleSpike(server, env),
+    ]);
     if (pausedNow) {
       emit({
         type: "error",
         error: "Ward is already in lockdown. Click Reset to re-arm first.",
+      });
+      return;
+    }
+    if (recentSpike) {
+      emit({
+        type: "error",
+        error:
+          "Another oracle spike drill is already in progress on testnet. Wait a moment and try again.",
       });
       return;
     }
@@ -403,8 +488,7 @@ export async function runResetWard(
   if (!env) {
     emit({
       type: "error",
-      error:
-        "Server-side testnet keys are not configured. Run ./drills/all-clear.sh from the repo root.",
+      error: "Live reset is temporarily unavailable.",
     });
     return;
   }
@@ -418,6 +502,7 @@ export async function runResetWard(
 
   activeRun = "reset";
   const server = new rpc.Server(env.rpcUrl);
+  const startedAt = Date.now();
   const total = 3;
 
   try {
@@ -487,6 +572,13 @@ export async function runResetWard(
     let latest = await server.getLatestLedger();
     while (latest.sequence <= targetLedger) {
       const remLedgers = targetLedger - latest.sequence + 1;
+      if (Date.now() - startedAt > RESET_HOLD_WAIT_BUDGET_MS) {
+        emit({
+          type: "error",
+          error: `Hold is still active (~${remLedgers * 5}s left). Click Reset again in a few seconds to finish.`,
+        });
+        return;
+      }
       emit({
         type: "step",
         step: 2,
@@ -498,7 +590,7 @@ export async function runResetWard(
         ledger: latest.sequence,
         holdUntil: targetLedger,
       });
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, 2500));
       latest = await server.getLatestLedger();
     }
     emit({
@@ -551,4 +643,66 @@ export async function runResetWard(
   } finally {
     activeRun = null;
   }
+}
+
+export async function runOracleKeepAlive(): Promise<{
+  ok: boolean;
+  action: "pushed" | "skipped" | "unavailable";
+  reason?: string;
+  txHash?: string;
+  ledger?: number;
+}> {
+  const env = loadRunnerEnv();
+  if (!env) {
+    return { ok: false, action: "unavailable", reason: "runner_unavailable" };
+  }
+  if (activeRun) {
+    return { ok: true, action: "skipped", reason: `busy_${activeRun}` };
+  }
+
+  const server = new rpc.Server(env.rpcUrl);
+  const [isPaused, recentSpike, lastRaw] = await Promise.all([
+    simulateRead<boolean>(server, env, env.wardId, "is_paused"),
+    hasRecentOracleSpike(server, env),
+    simulateRead<Record<string, unknown> | null>(
+      server,
+      env,
+      env.oracleId,
+      "lastprice",
+      [encodeOtherAsset(env.oracleAsset)]
+    ),
+  ]);
+
+  if (isPaused) {
+    return { ok: true, action: "skipped", reason: "ward_in_lockdown" };
+  }
+  if (recentSpike) {
+    return { ok: true, action: "skipped", reason: "recent_spike_active" };
+  }
+
+  const nowSecs = Math.floor(Date.now() / 1000);
+  if (lastRaw && lastRaw.timestamp !== undefined) {
+    const ageSecs = Math.max(0, nowSecs - Number(lastRaw.timestamp));
+    if (ageSecs < KEEPALIVE_STALE_SECS) {
+      return { ok: true, action: "skipped", reason: `fresh_${ageSecs}s` };
+    }
+  }
+
+  const res = await invokeContract(
+    server,
+    env,
+    env.adminSecret,
+    env.oracleId,
+    "push_price",
+    [
+      encodeOtherAsset(env.oracleAsset),
+      nativeToScVal(BASELINE_PRICE, { type: "i128" }),
+    ]
+  );
+  return {
+    ok: true,
+    action: "pushed",
+    txHash: res.txHash,
+    ledger: res.ledger,
+  };
 }

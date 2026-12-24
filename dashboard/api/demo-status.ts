@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { getRunnerStatus } from "../server/demo-runner";
+import { getRunnerStatus } from "../server/demo-runner.js";
 
 export default function handler(
   _req: IncomingMessage,
