@@ -1,37 +1,49 @@
 :root {
-  /* Extracted neutral OLED surface ladder */
-  --bg: #050505;
-  --surface: #0e0e0e;
-  --surface-raised: #161616;
-  --surface-inset: #010101;
-  --border: #1f1f1f;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-focus: #404040;
+  /* Single-source theme palette (swap here to re-theme both / and /app) */
+  --bg: #0B0D0C;
+  --card: #141716;
+  --border: #232826;
+  --text: #E8ECE9;
+  --muted: #8A938E;
+  --accent: #22C55E;
 
-  /* Text hierarchy */
-  --text: #ffffff;
-  --text-secondary: #9c9c9c;
-  --text-muted: #5e5e5e;
+  /* Status colours */
+  --ok: #22C55E;
+  --rejected: #F5B82E;
+  --lockdown: #E5484D;
+  --nodata: #3A403D;
 
-  /* Original Warden accent (distinct from reference) */
-  --accent: #14d4a8;
-  --accent-soft: rgba(20, 212, 168, 0.14);
-  --accent-border: rgba(20, 212, 168, 0.35);
+  /* Derived surface and semantic tokens */
+  --surface: var(--card);
+  --surface-raised: #1B201E;
+  --surface-inset: #0E1110;
+  --border-subtle: var(--border);
+  --border-strong: #2F3633;
+  --border-focus: #46504B;
 
-  /* Semantic status */
-  --danger: #f43f5e;
-  --danger-soft: rgba(244, 63, 94, 0.12);
-  --danger-border: rgba(244, 63, 94, 0.36);
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.12);
-  --warn-border: rgba(245, 158, 11, 0.36);
+  --text-secondary: var(--muted);
+  --text-muted: #66706B;
 
-  /* Exact fonts from blueprint */
-  --sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --accent-soft: rgba(34, 197, 94, 0.14);
+  --accent-border: rgba(34, 197, 94, 0.36);
 
-  /* Radii extracted from blueprint */
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --ok-border: rgba(34, 197, 94, 0.36);
+
+  --danger: var(--lockdown);
+  --danger-soft: rgba(229, 72, 77, 0.14);
+  --danger-border: rgba(229, 72, 77, 0.38);
+
+  --warn: var(--rejected);
+  --warn-soft: rgba(245, 184, 46, 0.14);
+  --warn-border: rgba(245, 184, 46, 0.38);
+
+  /* Typography (Batica Sans primary with geometric open-source fallback) */
+  --font-display: "Batica Sans", "Outfit", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sans: "Batica Sans", "Plus Jakarta Sans", "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -66,6 +78,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+}
+
 a {
   color: inherit;
 }
@@ -76,6 +95,7 @@ button {
 
 .mono {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .container {
@@ -157,33 +177,33 @@ button {
 }
 
 .btn-primary {
-  background: #ffffff;
-  color: #050505;
+  background: var(--text);
+  color: var(--bg);
 }
 
 .btn-primary:hover {
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 .btn-ghost {
   background: var(--surface);
-  color: #ffffff;
+  color: var(--text);
   border-color: var(--border-strong);
 }
 
 .btn-ghost:hover {
   background: var(--surface-raised);
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: var(--border-focus);
 }
 
 .btn-accent {
   background: var(--accent);
-  color: #050505;
+  color: var(--bg);
   font-weight: 600;
 }
 
 .btn-accent:hover {
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .btn-sm {
@@ -192,23 +212,33 @@ button {
   font-size: 13px;
 }
 
-/* Swappable logo slot (replace .brand-mark inner SVG/img with final logo) */
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   text-decoration: none;
+  font-family: var(--font-display);
   font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.025em;
-  color: #ffffff;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.brand-logo-img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  display: block;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 .brand-mark {
   width: 24px;
   height: 24px;
   border-radius: var(--radius-sm);
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--accent);
   display: grid;
@@ -223,39 +253,39 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px;
+  padding: 3px 8px;
   border-radius: 5px;
   font-family: var(--mono);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   border: 1px solid transparent;
   white-space: nowrap;
 }
 
 .tag-accent {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
 }
 
 .tag-danger {
-  color: var(--danger);
+  color: var(--lockdown);
   background: var(--danger-soft);
   border-color: var(--danger-border);
 }
 
 .tag-warn {
-  color: var(--warn);
+  color: var(--rejected);
   background: var(--warn-soft);
   border-color: var(--warn-border);
 }
 
 .tag-muted {
-  color: var(--text-secondary);
+  color: var(--muted);
   background: var(--surface-raised);
-  border-color: var(--border-subtle);
+  border-color: var(--border);
 }
 
 @media (prefers-reduced-motion: reduce) {
