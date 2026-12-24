@@ -69,6 +69,35 @@ Full 4-step guide with Rust snippets and CLI commands in **[docs/INTEGRATE.md](d
 3. **Run a watcher**: point `watcher/` at the guardian; it discovers registered Wards automatically.
 4. **Recover after lockdown**: once the hold ends, the Ward admin calls `guardian.all_clear(ward)`.
 
+### Set it up with your AI agent
+
+Copy this prompt into your coding agent (Cursor, Claude Code, Codex, or similar) from inside your protocol's repo:
+
+```text
+I want to protect my Stellar Soroban contract with Warden (https://github.com/mayorXBT/warden).
+Read https://github.com/mayorXBT/warden/blob/main/docs/INTEGRATE.md fully before changing anything,
+and use only the functions, parameters and env vars it documents. Work on Stellar testnet first.
+
+1. Make my contract a Ward. Implement the WardInterface from the guide: pause, unpause,
+   is_paused and admin, plus tvl and outflow_in_window if my contract holds funds. Only the
+   guardian may call pause, only my admin may call unpause, and only after hold_until. Add the
+   is_paused check at the top of every sensitive entrypoint (withdraw, borrow, deposit, swap or
+   similar) and tell me which ones you guarded. Add tests for paused, hold active and unpause.
+2. Build and deploy the updated contract to testnet with stellar-cli.
+3. Register it with the Warden guardian using register_ward
+   (testnet guardian: CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B).
+4. Add the tripwires that fit my protocol and explain your thresholds:
+   VaultDrain (kind 1) if it holds funds, AdminChange (kind 2) always,
+   OracleDeviation (kind 3) and OracleStale (kind 4) if it reads a SEP-40 price feed.
+5. Set up a watcher from the warden repo's watcher/ folder with GUARDIAN_CONTRACT_ID and
+   WATCHER_SECRET, and tell me the watcher's public key so it can be allowlisted with add_watcher.
+6. Give me a short summary: contract ID, tripwires and thresholds, the guarded functions, and the
+   exact all_clear command my admin runs after a lockdown.
+
+Never print, log or commit secret keys. Keep them in .env and make sure .env is gitignored.
+Ask me before deploying to mainnet or spending real funds.
+```
+
 ## Quickstart (run the demo)
 
 ```bash
