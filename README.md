@@ -1,16 +1,45 @@
-# Warden
+<div align="center">
+  <img src="docs/assets/warden-logo.png" alt="Warden logo" width="160" />
 
-**Every watcher report is re-checked on-chain by the guardian before a lockdown fires: a buggy or malicious watcher can never freeze a protocol on its own.**
+  <h1>Warden</h1>
 
-Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.
+  <p>Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.</p>
+
+  <p>
+    <a href="https://warden-flax.vercel.app/app/">Live demo</a> ·
+    <a href="#how-it-works">How it works</a> ·
+    <a href="#headline-drill">Drills</a> ·
+    <a href="#quickstart">Quickstart</a> ·
+    <a href="#testnet-deployment">Testnet contracts</a>
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Stellar-Testnet-14d4a8?style=flat-square" alt="Stellar Testnet" />
+    <img src="https://img.shields.io/badge/Soroban-Smart%20Contracts-111111?style=flat-square&labelColor=222222" alt="Soroban" />
+    <img src="https://img.shields.io/badge/Protocol-30-111111?style=flat-square&labelColor=222222" alt="Protocol 30" />
+  </p>
+</div>
+
+> [!IMPORTANT]
+> **Every watcher report is re-checked on-chain by the guardian before a lockdown fires: a buggy or malicious watcher can never freeze a protocol on its own.**
 
 ## Why Warden
 
 Stellar protocols can be drained in seconds, before a team wakes up or finishes multisig signing. On February 22, 2026, the YieldBlox DAO lending pool on Blend V2 lost approximately $10.2M in an oracle manipulation drain after a thin-market trade inflated collateral prices ([Halborn post-mortem](https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026), [BlockSec analysis](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)).
 
-Warden closes that response gap without trusting off-chain bots with a pause button.
+Warden closes that response gap without giving off-chain bots an unchecked pause button.
 
-## Headline drill: stopping the oracle spike attack
+## Live demo
+
+Try Warden live on Stellar testnet at **[warden-flax.vercel.app/app](https://warden-flax.vercel.app/app/)**.
+
+- Press **Run drill** to push a real 10x `USTRY/USD` oracle spike on testnet (`$1.00` to `$10.00`), watch the tripwire trip, see the guardian re-check on-chain, and watch lockdown pause the `WUSDC` demo Ward step by step.
+- Watch **Calls** stream live ledger checks and on-chain guardian actions with Stellar Expert transaction links.
+- Press **Reset** to restore the oracle to `$1.00`, wait for the hold cooldown to finish, and call `all_clear` so the Ward re-arms.
+
+![Warden live testnet demo](docs/assets/demo.png)
+
+## Headline drill
 
 This is the attack that drained YieldBlox, and here is Warden stopping it on testnet.
 
@@ -36,23 +65,23 @@ This is the attack that drained YieldBlox, and here is Warden stopping it on tes
 
 ```mermaid
 flowchart LR
-    W["Watchers\n(off-chain TS, every ledger)"] -->|report(ward, tripwire_id)| G["Guardian Contract\n(Soroban)"]
-    G -->|1a. re-check Ward state\ntvl / outflow / admin| V["Ward Contract\n(WUSDC SAC vault)"]
-    G -->|1b. re-check SEP-40 feed\nprices / lastprice| O["SEP-40 Oracle\n(Reflector interface)"]
-    V -->|state| G
-    O -->|price history| G
-    G -->|2a. holds -> pause(hold_until)| V
-    G -->|2b. false -> emit guard.rejected| E["On-Chain Events\n(Soroban RPC)"]
-    G -->|2a. emit guard.lockdown| E
-    E --> D["Dashboard\n(static Vite site)"]
-    A["Ward Admin"] -->|after hold: all_clear(ward)| G
+    W["Watchers (off-chain TS, every ledger)"] -->|"report(ward, tripwire_id)"| G["Guardian Contract (Soroban)"]
+    G -->|"1a. re-check Ward state (tvl / outflow / admin)"| V["Ward Contract (WUSDC SAC vault)"]
+    G -->|"1b. re-check SEP-40 feed (prices / lastprice)"| O["SEP-40 Oracle (Reflector interface)"]
+    V -->|"state"| G
+    O -->|"price history"| G
+    G -->|"2a. holds: pause(hold_until)"| V
+    G -->|"2b. false: emit guard.rejected"| E["On-Chain Events (Soroban RPC)"]
+    G -->|"2a. emit guard.lockdown"| E
+    E --> D["Live Demo (Vercel + /api/drill)"]
+    A["Ward Admin"] -->|"after hold: all_clear(ward)"| G
 ```
 
 ## Terminology
 
 | Term | Meaning |
 | --- | --- |
-| **Warden** | The product (contracts, watcher, drills, dashboard) |
+| **Warden** | The product (contracts, watcher, drills, live demo) |
 | **Ward** | A protected protocol or contract (demo uses a real `WUSDC` SAC vault) |
 | **tripwire** | A rule a Ward registers (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`) |
 | **watchers** | Off-chain services that evaluate tripwires every ledger |
@@ -64,7 +93,7 @@ flowchart LR
 | **calls** | Live log of checks, trips, lockdowns, rejections, and all clears |
 | **drills** | Attack scripts proving lockdowns and rejected fake reports on testnet |
 
-## Quickstart (under 5 commands)
+## Quickstart
 
 ```bash
 git clone https://github.com/mayorXBT/warden.git && cd warden
@@ -74,15 +103,45 @@ git clone https://github.com/mayorXBT/warden.git && cd warden
 npm --prefix watcher run watch
 ```
 
-Requirements installed or checked by `scripts/setup.sh`: Rust + `wasm32v1-none`, `stellar-cli 30.0.1`, Node.js 20+.
+`scripts/setup.sh` installs or checks Rust (`wasm32v1-none`), `stellar-cli 30.0.1`, and Node.js 20+.
 
-## Testnet deployment (Protocol 30)
+Run contract tests, builds, and drills locally:
 
-- **Network**: Stellar Testnet (`https://soroban-testnet.stellar.org`)
-- **Test asset (`WUSDC` SAC)**: [`CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS`](https://stellar.expert/explorer/testnet/contract/CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS)
-- **Guardian**: [`CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B`](https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B)
-- **SEP-40 Oracle (`USTRY/USD`)**: [`CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L`](https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L)
-- **Demo Ward (`WUSDC` vault)**: [`CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH`](https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH)
+```bash
+# Contract unit tests (Ward + Guardian + Oracle)
+cargo test
+
+# TypeScript builds
+npm --prefix watcher run build
+npm --prefix dashboard run build
+
+# Live testnet drills (after ./scripts/fund.sh && ./scripts/deploy.sh)
+./drills/oracle-spike.sh
+./drills/all-clear.sh
+./drills/drain.sh
+./drills/all-clear.sh
+./drills/admin-takeover.sh
+./drills/all-clear.sh
+./drills/oracle-stale.sh
+./drills/all-clear.sh
+
+# Keep the demo SEP-40 oracle fresh during normal operation
+npm --prefix watcher run watch:keepalive
+
+# Run the landing page (/) and live demo (/app) locally
+npm --prefix dashboard run dev
+```
+
+## Testnet deployment
+
+Deployed on **Stellar Testnet** (`https://soroban-testnet.stellar.org`, Protocol 30):
+
+| Contract | Contract ID |
+| --- | --- |
+| **Test asset (`WUSDC` SAC)** | [`CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS`](https://stellar.expert/explorer/testnet/contract/CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS) |
+| **Guardian** | [`CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B`](https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B) |
+| **SEP-40 Oracle (`USTRY/USD`)** | [`CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L`](https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L) |
+| **Demo Ward (`WUSDC` vault)** | [`CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH`](https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH) |
 
 ### Verified drill transactions
 
@@ -102,90 +161,24 @@ Requirements installed or checked by `scripts/setup.sh`: Rust + `wasm32v1-none`,
 | **Admin-change lockdown** (`guard.lockdown`, tw#2) | 6382244 | [`4a537e82...94fc`](https://stellar.expert/explorer/testnet/tx/4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc) |
 | **Final all clear** (`guard.all_clr`, Ward open) | 6382255 | [`6ebe331d...c1f9`](https://stellar.expert/explorer/testnet/tx/6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9) |
 
-## Repository layout
+## Project layout
 
-- `contracts/ward`: Demo vault holding a real `WUSDC` Stellar Asset Contract (SAC) token with `transfer`, live `tvl()` balance check, rolling-window outflow tracking, guardian-only `pause`, and admin-only `unpause` after hold.
-- `contracts/guardian`: Tripwire registry (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`), watcher allowlist, on-chain re-check logic, hold enforcement, `all_clear`, and contract events.
-- `contracts/oracle`: Demo SEP-40 price feed contract (`base`, `assets`, `decimals`, `resolution`, `price`, `prices`, `lastprice`) matching Reflector's consumer interface.
-- `watcher/`: Node + TypeScript watcher (`npm run watch` and `npm run watch:once`) using `@stellar/stellar-sdk 17.4.0`.
-- `drills/`: Runnable testnet scripts: `oracle-spike.sh`, `drain.sh`, `admin-takeover.sh`, `fake-report.sh`, `all-clear.sh`.
-- `dashboard/`: Static Vite site reading live testnet state, SEP-40 oracle price, and Guardian events directly from Soroban RPC (deployable directly on Vercel).
-- `scripts/`: `setup.sh`, `fund.sh`, `deploy.sh`.
-- `SPIKE.md`, `DECISIONS.md`: Spike findings and architectural decisions.
-
-## Tests and drills
-
-```bash
-# Contract unit tests (Ward + Guardian + Oracle)
-cargo test
-
-# TypeScript builds
-npm --prefix watcher run build
-npm --prefix dashboard run build
-
-# Live testnet drills (after ./scripts/fund.sh && ./scripts/deploy.sh)
-./drills/oracle-spike.sh
-./drills/all-clear.sh
-./drills/drain.sh
-./drills/all-clear.sh
-./drills/admin-takeover.sh
-./drills/all-clear.sh
-./drills/oracle-stale.sh
-./drills/all-clear.sh
+```text
+warden/
+├── contracts/   Soroban contracts: ward (WUSDC SAC vault), guardian (re-check + registry), oracle (SEP-40 feed)
+├── watcher/     Node + TypeScript watcher polling every ledger, evaluating tripwires, and reporting trips
+├── dashboard/   Landing page (/), live demo (/app), and Vercel serverless drill/reset/keep-alive API
+├── drills/      Runnable testnet attack and recovery scripts (oracle spike, drain, admin takeover, stale, all clear)
+└── scripts/     Environment setup, testnet funding, contract deployment, and event snapshot scripts
 ```
-
-### Oracle keep-alive mode
-
-During normal operation, run the watcher with `--keep-alive` so it re-pushes the current `USTRY/USD` price every 30 seconds and keeps the `OracleStale` tripwire healthy (`OK`):
-
-```bash
-npm --prefix watcher run watch:keepalive
-```
-
-`./drills/oracle-stale.sh` automatically pauses keep-alive while it runs (using `watcher/.keepalive.pause`) so the feed can go stale and trigger a real lockdown, then resumes keep-alive on exit.
-
-## Live demo
-
-`dashboard/` is a two-page Vite + TypeScript site (`/` landing page and `/app` live demo) built on `@stellar/stellar-sdk 17.4.0`. No private keys or signing ever touch the browser.
-
-- **`/` (Landing page)**: Terminal hero showing the oracle-spike lockdown sequence, YieldBlox motivation, 4-step architecture, tripwire specs, testnet proof hashes, and the Rust pause hook.
-- **`/app` (Live demo)**: One-screen live testnet verifier for judges:
-  - **Ward card**: Protected `WUSDC` demo Ward status (`Armed` or `In lockdown` with hold countdown), plus Ward, guardian, and oracle addresses linked to Stellar Expert testnet.
-  - **Tripwires**: Active oracle rules (`Oracle deviation` and `Stale oracle`) with on-chain thresholds and live `OK` / `Tripped` state.
-  - **Calls**: Live watcher feed polled every 5 seconds (newest first) showing ledger number, rule, result, and Stellar Expert `tx` links whenever the guardian acts. Falls back to `dashboard/public/events-snapshot.json` when live RPC history is slow or outside retention.
-  - **Run drill & Reset**: Click **Run drill** to fire a real 10x `USTRY/USD` oracle spike on testnet (`$1.00 -> $10.00`), watch the tripwire trip, the guardian re-check on-chain, and lockdown pause the Ward step by step. Click **Reset** to restore the oracle to `$1.00`, wait for the hold to end, and call `all_clear` so the Ward re-arms.
-
-Run the live demo locally (reads testnet keys from `.env` strictly on the server side via `/api/drill` and `/api/reset`):
-
-```bash
-cd dashboard
-npm install
-npm run dev
-# Open http://localhost:5173/ (landing) and http://localhost:5173/app (live demo)
-```
-
-For a production build preview:
-
-```bash
-npm run build
-npm run preview -- --port 4173
-```
-
-Refresh the committed fallback snapshot after running new drills:
-
-```bash
-node scripts/snapshot-events.mjs
-```
-
-Deploy to Vercel with the project root set to `dashboard`. `vercel.json` routes `/`, `/app`, and `/api/*`. If `ADMIN_SECRET` and `WATCHER_SECRET` are not set in the host environment, `/app` remains fully live in read-only mode and drills can be triggered from the CLI (`./drills/oracle-spike.sh` and `./drills/all-clear.sh`).
 
 ## What's mocked
 
-This MVP intentionally keeps the following mocked so judges can verify what is real:
+This MVP keeps the following mocked so judges can see clearly what is live on-chain:
 
-- **Watcher staking, slashing, and multi-watcher consensus** are not built. They are mocked with a single-owner allowlist (`add_watcher` / `remove_watcher`) inside `contracts/guardian`.
-- **Oracle price updates** in `contracts/oracle` are pushed by a single admin key (`push_price`) for repeatable testnet drills. The read interface strictly follows SEP-40, so the guardian can point directly at a decentralized feed like Reflector without contract changes.
-- **Asset** is a testnet classic asset (`WUSDC`) issued by a demo account and wrapped with its real Stellar Asset Contract.
+- **Watcher staking, slashing, and multi-watcher consensus** are mocked with an owner-managed allowlist (`add_watcher` / `remove_watcher`) inside `contracts/guardian`.
+- **Oracle price updates** in `contracts/oracle` are pushed by an admin key (`push_price`) for repeatable testnet drills. The read interface follows SEP-40, so the guardian can point directly at a live Reflector feed without contract changes.
+- **Asset** is a testnet classic asset (`WUSDC`) wrapped with its real Stellar Asset Contract.
 
 ## Roadmap
 
@@ -193,3 +186,7 @@ This MVP intentionally keeps the following mocked so judges can verify what is r
 2. Permissionless watcher staking and slashing for spam or invalid reports.
 3. Multi-watcher quorum reporting for non-deterministic or cross-pool rules.
 4. SDK helpers and reference integrations for Blend pools and other Soroban protocols.
+
+---
+
+Built for **Stellar Hacks: Full Orbit**.
