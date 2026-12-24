@@ -26,7 +26,7 @@
 
 ## Demo video
 
-[![Watch the Warden demo](https://img.youtube.com/vi/weIYeybfvq8/maxresdefault.jpg)](https://youtu.be/weIYeybfvq8)
+[![Watch the Warden demo](https://img.youtube.com/vi/weIYeybfvq8/hqdefault.jpg)](https://youtu.be/weIYeybfvq8)
 
 ## Why Warden
 
