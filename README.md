@@ -6,8 +6,8 @@
   <p>Automated, re-checked circuit-breaker lockdowns for Stellar Soroban protocols.</p>
 
   <p>
-    <a href="https://warden-flax.vercel.app/app/">Live demo</a> ·
-    <a href="https://warden-flax.vercel.app/docs/">Docs</a> ·
+    <a href="https://warden.cefo.dev/app/">Live demo</a> ·
+    <a href="https://warden.cefo.dev/docs/">Docs</a> ·
     <a href="#how-it-works">How it works</a> ·
     <a href="#headline-drill">Drills</a> ·
     <a href="#testnet-deployment">Contracts</a>
@@ -29,7 +29,7 @@ On February 22, 2026, the YieldBlox DAO lending pool on Blend V2 lost ~$10.2M in
 
 ## Live demo
 
-Try Warden live on Stellar Testnet at **[warden-flax.vercel.app/app](https://warden-flax.vercel.app/app/)**.
+Try Warden live on Stellar Testnet at **[warden.cefo.dev/app](https://warden.cefo.dev/app/)**.
 
 Click **Run oracle spike drill** to send a fake report (rejected on-chain), push a real 10x `USTRY/USD` oracle spike, and watch the guardian re-check on-chain and fire lockdown. Click **Reset** to clear the hold and re-arm.
 
@@ -62,7 +62,7 @@ flowchart LR
 
 ## Protect your protocol
 
-Full 4-step guide with Rust snippets and CLI commands in **[docs/INTEGRATE.md](docs/INTEGRATE.md)** (or at **[warden-flax.vercel.app/docs](https://warden-flax.vercel.app/docs/)**):
+Full 4-step guide with Rust snippets and CLI commands in **[docs/INTEGRATE.md](docs/INTEGRATE.md)** (or at **[warden.cefo.dev/docs](https://warden.cefo.dev/docs/)**):
 
 1. **Make your contract a Ward**: add `pause`, `unpause`, `is_paused`, and `admin` (plus `tvl` and `outflow_in_window` for `VaultDrain`).
 2. **Register with the guardian**: call `register_ward` and configure tripwires (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`).
