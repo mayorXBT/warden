@@ -6,6 +6,7 @@ import {
   Contract,
   Keypair,
   Networks,
+  StrKey,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -117,7 +118,13 @@ function loadRunnerEnv(): RunnerEnv | null {
   const adminSecret = get("ADMIN_SECRET");
   const watcherSecret = get("WATCHER_SECRET");
 
-  if (!guardianId || !wardId || !oracleId || !adminSecret || !watcherSecret) {
+  if (
+    !guardianId ||
+    !wardId ||
+    !oracleId ||
+    !StrKey.isValidEd25519SecretSeed(adminSecret) ||
+    !StrKey.isValidEd25519SecretSeed(watcherSecret)
+  ) {
     return null;
   }
 
