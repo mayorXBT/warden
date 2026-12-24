@@ -214,33 +214,41 @@ async function fetchLiveEvents(
     config.oracleContractId ?? "",
   ].filter(Boolean);
 
-  // Stay inside Soroban RPC's active retention window (~17,280 ledgers / 24h)
-  const candidates = [
-    Math.max(config.deployLedger ?? 1, latestLedger - 14_000),
-    Math.max(1, latestLedger - 2_000),
-  ];
+  // Soroban testnet RPC can return 0 events (without throwing) when startLedger is too old.
+  // Try progressively narrower windows whenever a request throws OR returns 0 events.
+  const candidates = Array.from(
+    new Set([
+      Math.max(config.deployLedger ?? 1, latestLedger - 14_000),
+      Math.max(config.deployLedger ?? 1, latestLedger - 5_000),
+      Math.max(1, latestLedger - 2_000),
+    ])
+  );
 
+  let anySucceeded = false;
   for (const startLedger of candidates) {
     try {
       const collected: ChainEvent[] = [];
       let cursor: string | undefined;
-      for (let page = 0; page < 4; page++) {
+      for (let page = 0; page < 10; page++) {
         const res = await server.getEvents({
           ...(cursor ? { cursor } : { startLedger }),
           filters: [{ type: "contract", contractIds }],
           limit: 100,
         });
+        anySucceeded = true;
         const parsed = parseRpcEvents(res.events);
         collected.push(...parsed);
         if (res.events.length < 100 || !res.cursor) break;
         cursor = res.cursor;
       }
-      return { events: collected, liveOk: true };
+      if (collected.length > 0) {
+        return { events: collected, liveOk: true };
+      }
     } catch {
       // Try narrower ledger window
     }
   }
-  return { events: [], liveOk: false };
+  return { events: [], liveOk: anySucceeded };
 }
 
 function mergeEvents(live: ChainEvent[], snap: ChainEvent[]): ChainEvent[] {
@@ -767,12 +775,8 @@ async function runStreamAction(
   if (!currentConfig || isActionRunning) return;
 
   if (!runnerAvailable) {
-    const cmd =
-      endpoint === "/api/drill"
-        ? "./drills/oracle-spike.sh"
-        : "./drills/all-clear.sh";
     showNotice(
-      `This static host has no server-side testnet keys configured. Run <code>${cmd}</code> locally from the repo to watch this page update live.`,
+      "Live drills are temporarily unavailable. You can still view live testnet state and calls below.",
       false
     );
     return;
@@ -876,6 +880,20 @@ async function runStreamAction(
   }
 }
 
+async function pingKeepAlive(config: DashboardConfig): Promise<void> {
+  if (!runnerAvailable || isActionRunning || document.hidden) return;
+  try {
+    const res = await fetch("/api/keepalive");
+    if (!res.ok) return;
+    const data = (await res.json()) as { action?: string };
+    if (data.action === "pushed" && !isActionRunning) {
+      await poll(config);
+    }
+  } catch {
+    // Keep-alive is best-effort
+  }
+}
+
 async function boot(): Promise<void> {
   const [cfgRes, snap, statusRes] = await Promise.all([
     fetch("/config.json"),
@@ -896,7 +914,7 @@ async function boot(): Promise<void> {
   }
 
   if (!cfgRes.ok) {
-    showNotice("Could not load config.json. Run scripts/deploy.sh first.", true);
+    showNotice("Could not load config.json.", true);
     return;
   }
 
@@ -924,11 +942,19 @@ async function boot(): Promise<void> {
   });
 
   await poll(config);
+  void pingKeepAlive(config);
+
   setInterval(() => {
     if (currentConfig && !isActionRunning) {
       void poll(currentConfig);
     }
   }, 5000);
+
+  setInterval(() => {
+    if (currentConfig) {
+      void pingKeepAlive(currentConfig);
+    }
+  }, 40_000);
 }
 
 boot().catch((err) => {

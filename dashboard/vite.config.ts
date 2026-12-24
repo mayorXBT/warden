@@ -3,10 +3,11 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import {
   getRunnerStatus,
+  runOracleKeepAlive,
   runOracleSpikeDrill,
   runResetWard,
   type StepEvent,
-} from "./server/demo-runner";
+} from "./server/demo-runner.js";
 
 function attachDemoMiddleware(
   middlewares: {
@@ -30,6 +31,25 @@ function attachDemoMiddleware(
         "Cache-Control": "no-store",
       });
       res.end(JSON.stringify(getRunnerStatus()));
+      return;
+    }
+
+    if (
+      url === "/api/keepalive" &&
+      (req.method === "GET" || req.method === "POST")
+    ) {
+      runOracleKeepAlive()
+        .then((result) => {
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+          });
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: (err as Error).message }));
+        });
       return;
     }
 
