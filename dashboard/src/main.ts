@@ -488,19 +488,31 @@ function windowIndexForLedger(ledger: number): number {
   return Math.floor(ledger / WINDOW_LEDGERS);
 }
 
+let windowPageOffset = 0;
+
+function formatDateHeading(tsMs: number): string {
+  const d = tsMs > 0 ? new Date(tsMs) : new Date();
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
+}
+
 function buildTripwireSquares(
   kind: TripwireKind,
   latestLedger: number,
   mergedEvents: ChainEvent[],
   tripwires: Tripwire[],
   currentlyTripped: boolean
-): { squares: SquareData[]; okPct: number | null } {
-  const newestWin = windowIndexForLedger(latestLedger);
+): { squares: SquareData[]; okPct: number | null; rangeStart: number; rangeEnd: number } {
+  const liveNewestWin = windowIndexForLedger(latestLedger);
+  const newestWin = Math.max(NUM_SQUARES - 1, liveNewestWin - windowPageOffset * NUM_SQUARES);
   const oldestWin = newestWin - (NUM_SQUARES - 1);
 
   // Collect windows where any real on-chain contract event occurred
   const activeChainWindows = new Set<number>(observedCheckWindows);
-  activeChainWindows.add(newestWin);
+  activeChainWindows.add(liveNewestWin);
   for (const ev of mergedEvents) {
     const w = windowIndexForLedger(ev.ledger);
     if (w >= oldestWin && w <= newestWin) {
@@ -516,6 +528,7 @@ function buildTripwireSquares(
     const winIdx = oldestWin + i;
     const startLedger = winIdx * WINDOW_LEDGERS;
     const endLedger = startLedger + WINDOW_LEDGERS - 1;
+    const isLiveNewest = winIdx === liveNewestWin;
 
     const winEvents = mergedEvents.filter(
       (ev) => ev.ledger >= startLedger && ev.ledger <= endLedger
@@ -543,7 +556,7 @@ function buildTripwireSquares(
         title: "Lockdown fired",
         detail: `${kind} confirmed on-chain at ledger ${lockdownEv.ledger}.`,
         txHash: lockdownEv.txHash,
-        flash: i === NUM_SQUARES - 1 && lastFlashKind === kind,
+        flash: isLiveNewest && lastFlashKind === kind,
       });
     } else if (rejectedEv) {
       checkedCount++;
@@ -554,9 +567,9 @@ function buildTripwireSquares(
         title: "Fake report rejected",
         detail: `Guardian re-checked ${kind} on-chain at ledger ${rejectedEv.ledger} and rejected.`,
         txHash: rejectedEv.txHash,
-        flash: i === NUM_SQUARES - 1 && lastFlashKind === kind,
+        flash: isLiveNewest && lastFlashKind === kind,
       });
-    } else if (i === NUM_SQUARES - 1 && currentlyTripped) {
+    } else if (isLiveNewest && currentlyTripped) {
       checkedCount++;
       squares.push({
         startLedger,
@@ -587,7 +600,12 @@ function buildTripwireSquares(
   }
 
   const okPct = checkedCount > 0 ? (okCount / checkedCount) * 100 : null;
-  return { squares, okPct };
+  return {
+    squares,
+    okPct,
+    rangeStart: oldestWin * WINDOW_LEDGERS,
+    rangeEnd: newestWin * WINDOW_LEDGERS + WINDOW_LEDGERS - 1,
+  };
 }
 
 function showSquareTooltip(
@@ -635,21 +653,32 @@ function renderStatusBanner(
   explorerUrl: string
 ): void {
   const banner = el("status-banner");
+  const alertDot = el("alert-dot");
   const title = el("banner-title");
   const sub = el("banner-sub");
   const ledgerEl = el("banner-ledger");
+  const inlineDot = el("inline-status-dot");
+  const inlineText = el("inline-status-text");
+
+  el("latest-ledger-meta").textContent = `ledger ${latestLedger}`;
   ledgerEl.textContent = `ledger ${latestLedger}`;
 
   if (isActionRunning && activeActionKind === "drill") {
-    banner.className = "status-banner drilling";
+    banner.hidden = false;
+    banner.className = "alert-strip drilling";
+    alertDot.className = "status-dot warn pulse";
     title.textContent = "Drill running";
     sub.textContent =
       activeStepSummary || "Executing live oracle spike drill on Stellar Testnet";
+    inlineDot.className = "status-dot warn pulse";
+    inlineText.textContent = "Drill running";
     return;
   }
 
   if (isPaused) {
-    banner.className = "status-banner lockdown";
+    banner.hidden = false;
+    banner.className = "alert-strip lockdown";
+    alertDot.className = "status-dot danger pulse";
     title.textContent = "Lockdown fired";
     const remLedgers = Math.max(0, holdUntil - latestLedger);
     const holdText =
@@ -662,16 +691,19 @@ function renderStatusBanner(
       ? ` · <a href="${explorerUrl}/tx/${latestLockdown.txHash}" target="_blank" rel="noopener noreferrer">${shortHash(latestLockdown.txHash)} &nearr;</a>`
       : "";
     sub.innerHTML = `${escapeHtml(kindLabel)} · ledger ${lockLedger} · ${escapeHtml(holdText)}${txPart}`;
+    inlineDot.className = "status-dot danger pulse";
+    inlineText.textContent = "In lockdown";
     return;
   }
 
-  banner.className = "status-banner armed";
-  title.textContent = "Demo Ward is armed";
-  const countText =
+  // Armed: hide the top alert strip and show quiet inline status (status.claude.com style)
+  banner.hidden = true;
+  inlineDot.className =
+    okTripwiresCount === 4 ? "status-dot accent" : "status-dot warn";
+  inlineText.textContent =
     okTripwiresCount === 4
       ? "All 4 tripwires OK"
       : `${okTripwiresCount} of 4 tripwires OK`;
-  sub.textContent = `${countText} · guardian re-checks every report on-chain`;
 }
 
 function renderTripwiresSection(
@@ -681,17 +713,23 @@ function renderTripwiresSection(
   trippedMap: Record<TripwireKind, boolean>,
   explorerUrl: string
 ): void {
+  let rangeStart = 0;
+  let rangeEnd = 0;
+
   for (const kind of TRIPWIRE_ORDER) {
     const row = document.querySelector<HTMLElement>(`.tw-row[data-tw="${kind}"]`);
     if (!row) continue;
 
-    const { squares, okPct } = buildTripwireSquares(
+    const result = buildTripwireSquares(
       kind,
       latestLedger,
       mergedEvents,
       tripwires,
       trippedMap[kind]
     );
+    const { squares, okPct } = result;
+    rangeStart = result.rangeStart;
+    rangeEnd = result.rangeEnd;
 
     const pctEl = row.querySelector<HTMLElement>(".tw-pct");
     if (pctEl) {
@@ -741,6 +779,13 @@ function renderTripwiresSection(
       });
     });
   }
+
+  el("window-range-label").textContent = `#${rangeStart} .. #${rangeEnd}`;
+  const startN = windowPageOffset * NUM_SQUARES + 1;
+  const endN = (windowPageOffset + 1) * NUM_SQUARES;
+  el("pager-label").textContent =
+    windowPageOffset === 0 ? "Last 30 windows" : `Windows ${startN}..${endN} ago`;
+  el<HTMLButtonElement>("page-next").disabled = windowPageOffset === 0;
 }
 
 function renderIncidentsList(
@@ -749,30 +794,50 @@ function renderIncidentsList(
 ): void {
   const container = el("calls-list");
   if (rows.length === 0) {
-    container.innerHTML = `<div class="empty-state">No calls recorded yet. Click Run oracle spike drill to test.</div>`;
+    container.innerHTML = `<div class="card"><div class="empty-state">No calls recorded yet. Click Run oracle spike drill to test.</div></div>`;
     return;
   }
 
   const nextKeys = new Set<string>();
   const isFirstRender = renderedIncidentKeys.size === 0;
 
-  container.innerHTML = rows
-    .map((row) => {
-      nextKeys.add(row.key);
-      const isNew = !isFirstRender && !renderedIncidentKeys.has(row.key);
-      const txHtml = row.txHash
-        ? `<a class="ext-link mono" href="${explorerUrl}/tx/${row.txHash}" target="_blank" rel="noopener noreferrer">${shortHash(row.txHash)} &nearr;</a>`
-        : `<span class="inc-tx-none mono">--</span>`;
+  // Group calls by date heading (status.claude.com Past Incidents style)
+  const groups = new Map<string, IncidentRow[]>();
+  for (const row of rows) {
+    const label = formatDateHeading(row.tsMs);
+    const list = groups.get(label) ?? [];
+    list.push(row);
+    groups.set(label, list);
+  }
+
+  container.innerHTML = Array.from(groups.entries())
+    .map(([dateLabel, items]) => {
+      const rowsHtml = items
+        .map((row) => {
+          nextKeys.add(row.key);
+          const isNew = !isFirstRender && !renderedIncidentKeys.has(row.key);
+          const txHtml = row.txHash
+            ? `<a class="ext-link mono" href="${explorerUrl}/tx/${row.txHash}" target="_blank" rel="noopener noreferrer">${shortHash(row.txHash)} &nearr;</a>`
+            : `<span class="inc-tx-none mono">--</span>`;
+          return `
+            <div class="incident-row${isNew ? " is-new" : ""}">
+              <div class="inc-tag-wrap">
+                <span class="tag ${row.tagClass}">${escapeHtml(row.tag)}</span>
+              </div>
+              <div class="inc-body">
+                <div class="inc-title">${escapeHtml(row.title)}</div>
+                <div class="inc-sub mono">${escapeHtml(row.subtitle)}</div>
+              </div>
+              <div class="inc-tx">${txHtml}</div>
+            </div>
+          `;
+        })
+        .join("");
+
       return `
-        <div class="incident-row${isNew ? " is-new" : ""}">
-          <div class="inc-tag-wrap">
-            <span class="tag ${row.tagClass}">${escapeHtml(row.tag)}</span>
-          </div>
-          <div class="inc-body">
-            <div class="inc-title">${escapeHtml(row.title)}</div>
-            <div class="inc-sub mono">${escapeHtml(row.subtitle)}</div>
-          </div>
-          <div class="inc-tx">${txHtml}</div>
+        <div class="date-group">
+          <h3 class="date-group-title">${escapeHtml(dateLabel)}</h3>
+          <div class="card">${rowsHtml}</div>
         </div>
       `;
     })
@@ -1010,8 +1075,8 @@ async function poll(config: DashboardConfig): Promise<void> {
       .slice(0, MAX_INCIDENT_ROWS);
 
     el("calls-meta").textContent = liveOk
-      ? `Ledger #${latestLedger} · Live`
-      : `Ledger #${latestLedger} · Snapshot fallback`;
+      ? `Live · ${allCalls.length} recent`
+      : `Snapshot fallback · ${allCalls.length} recent`;
 
     renderIncidentsList(allCalls, config.explorerUrl);
 
@@ -1312,6 +1377,19 @@ async function boot(): Promise<void> {
 
   el("stepper-close").addEventListener("click", () => {
     el("stepper-panel").hidden = true;
+  });
+
+  el("page-prev").addEventListener("click", () => {
+    windowPageOffset += 1;
+    hideSquareTooltip();
+    void poll(config);
+  });
+
+  el("page-next").addEventListener("click", () => {
+    if (windowPageOffset === 0) return;
+    windowPageOffset = Math.max(0, windowPageOffset - 1);
+    hideSquareTooltip();
+    void poll(config);
   });
 
   await poll(config);
