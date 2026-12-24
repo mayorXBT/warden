@@ -25,6 +25,12 @@ function attachDemoMiddleware(
       return;
     }
 
+    if (url === "/docs") {
+      res.writeHead(302, { Location: "/docs/" });
+      res.end();
+      return;
+    }
+
     if (url === "/api/demo-status" && req.method === "GET") {
       res.writeHead(200, {
         "Content-Type": "application/json",
@@ -107,6 +113,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         app: resolve(__dirname, "app/index.html"),
+        docs: resolve(__dirname, "docs/index.html"),
       },
     },
   },
