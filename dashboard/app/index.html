@@ -3,74 +3,80 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>warden: Live testnet demo</title>
+    <title>Warden: Live on Stellar Testnet</title>
     <meta
       name="description"
-      content="Live Stellar testnet demo of Warden. Trigger an oracle spike drill, watch the guardian re-check on-chain, fire lockdown, and reset."
+      content="Live Stellar Soroban testnet contracts for Warden. Trigger an oracle spike drill, watch the guardian re-check on-chain, fire lockdown, and reset."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e0e0e' stroke='%2314d4a8' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%2314d4a8'%3EW%3C/text%3E%3C/svg%3E"
-    />
+    <link rel="icon" type="image/png" href="/warden-logo.png" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
   </head>
   <body>
     <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand-link" aria-label="warden home">
-          <span class="brand-mark" aria-hidden="true">W</span>
-          <span>warden</span>
+        <a href="/" class="brand-link" aria-label="Warden home">
+          <img
+            src="/warden-logo.png"
+            alt=""
+            class="brand-logo-img"
+            width="28"
+            height="28"
+          />
+          <span class="brand-name">warden</span>
         </a>
-        <div class="header-meta">
-          <span class="eyebrow">
-            <span class="status-dot accent pulse" id="net-dot" aria-hidden="true"></span>
-            <span id="net-label">Stellar Testnet</span>
-          </span>
-        </div>
         <div class="header-actions">
-          <a class="btn btn-ghost btn-sm" href="/">Home</a>
           <a
-            class="btn btn-ghost btn-sm"
+            class="icon-btn"
             href="https://github.com/mayorXBT/warden"
             target="_blank"
             rel="noopener noreferrer"
-            >GitHub</a
+            aria-label="View Warden on GitHub"
+            title="View on GitHub"
           >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+              />
+            </svg>
+          </a>
         </div>
       </div>
     </header>
 
     <main class="container demo-main">
       <!-- Page Header + Primary Drill Controls -->
-      <section class="demo-head" aria-label="Demo controls">
+      <section class="demo-head" aria-label="Testnet controls">
         <div class="demo-head-copy">
-          <h1>Live testnet demo</h1>
+          <div class="title-row">
+            <h1>Warden Live</h1>
+            <span class="live-chip mono" id="live-ledger-chip">
+              <span class="status-dot accent pulse" id="net-dot" aria-hidden="true"></span>
+              <span id="live-ledger-text">Testnet</span>
+            </span>
+          </div>
           <p class="demo-sub">
-            Fire a real oracle spike on Stellar testnet. Watch the tripwire trip,
-            the guardian re-check on-chain, and lockdown pause the Ward.
+            Real Soroban contracts on Stellar Testnet. Trigger an oracle spike and watch
+            the guardian re-check on-chain before pausing withdrawals.
           </p>
         </div>
         <div class="demo-actions">
-          <button
-            class="btn btn-primary"
-            id="run-drill-btn"
-            type="button"
-          >
+          <button class="btn btn-primary" id="run-drill-btn" type="button">
             Run drill
           </button>
-          <button
-            class="btn btn-ghost"
-            id="reset-btn"
-            type="button"
-          >
+          <button class="btn btn-ghost" id="reset-btn" type="button">
             Reset
           </button>
         </div>
@@ -100,24 +106,32 @@
         <!-- Left Column: Ward + Tripwires -->
         <div class="demo-col-left">
           <!-- 1. Ward Card -->
-          <section class="panel" aria-labelledby="ward-heading">
+          <section class="panel panel-ward" aria-labelledby="ward-heading">
             <div class="panel-head">
               <div>
                 <p class="panel-label">Protected contract</p>
-                <h2 id="ward-heading">WUSDC Demo Ward</h2>
+                <h2 id="ward-heading">WUSDC Ward</h2>
               </div>
-              <span class="tag tag-muted" id="ward-status-tag">Checking...</span>
+              <span class="status-pill muted" id="ward-status-tag">
+                <span class="pill-dot" aria-hidden="true"></span>
+                <span>Checking...</span>
+              </span>
             </div>
 
             <p class="ward-status-note" id="ward-status-note">
-              Reading live state from Stellar testnet...
+              Reading live contract state from Stellar Testnet...
             </p>
 
             <dl class="kv-list">
               <div class="kv-row">
                 <dt>Ward</dt>
                 <dd>
-                  <button class="addr-copy mono" id="ward-addr-copy" type="button" title="Copy Ward address">
+                  <button
+                    class="addr-copy mono"
+                    id="ward-addr-copy"
+                    type="button"
+                    title="Copy Ward address"
+                  >
                     Loading...
                   </button>
                   <a
@@ -134,7 +148,12 @@
               <div class="kv-row">
                 <dt>Guardian</dt>
                 <dd>
-                  <button class="addr-copy mono" id="guardian-addr-copy" type="button" title="Copy Guardian address">
+                  <button
+                    class="addr-copy mono"
+                    id="guardian-addr-copy"
+                    type="button"
+                    title="Copy Guardian address"
+                  >
                     Loading...
                   </button>
                   <a
@@ -149,9 +168,9 @@
                 </dd>
               </div>
               <div class="kv-row">
-                <dt>Oracle feed</dt>
+                <dt>SEP-40 Oracle</dt>
                 <dd>
-                  <span class="mono" id="oracle-summary">Loading...</span>
+                  <span class="mono oracle-val" id="oracle-summary">Loading...</span>
                   <a
                     class="ext-link mono"
                     id="oracle-explorer"
@@ -209,9 +228,9 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Built on Stellar Soroban testnet · Live testnet demo</span>
+        <span>Built on Stellar Soroban Testnet</span>
         <div class="footer-links">
-          <a href="/">Landing</a>
+          <a href="/">Overview</a>
           <a
             href="https://github.com/mayorXBT/warden"
             target="_blank"

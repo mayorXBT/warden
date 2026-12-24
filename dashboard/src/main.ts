@@ -540,24 +540,25 @@ async function poll(config: DashboardConfig): Promise<void> {
     const statusTag = el("ward-status-tag");
     const statusNote = el("ward-status-note");
     const netDot = el("net-dot");
+    el("live-ledger-text").textContent = `Testnet · #${latestLedger}`;
 
     if (isPaused) {
       const remLedgers = Math.max(0, holdUntil - latestLedger);
       if (remLedgers > 0) {
-        statusTag.className = "tag tag-danger";
-        statusTag.textContent = "In lockdown";
+        statusTag.className = "status-pill lockdown";
+        statusTag.innerHTML = `<span class="pill-dot" aria-hidden="true"></span><span>In lockdown</span>`;
         statusNote.textContent = `Withdrawals blocked by guardian. Hold ends at ledger ${holdUntil} (~${remLedgers * 5}s).`;
       } else {
-        statusTag.className = "tag tag-warn";
-        statusTag.textContent = "In lockdown";
+        statusTag.className = "status-pill warn";
+        statusTag.innerHTML = `<span class="pill-dot" aria-hidden="true"></span><span>In lockdown</span>`;
         statusNote.textContent = `Hold ended at ledger ${holdUntil}. Click Reset to re-arm the Ward.`;
       }
       netDot.className = "status-dot danger pulse";
     } else {
-      statusTag.className = "tag tag-accent";
-      statusTag.textContent = "Armed";
+      statusTag.className = "status-pill armed";
+      statusTag.innerHTML = `<span class="pill-dot" aria-hidden="true"></span><span>Armed</span>`;
       statusNote.textContent =
-        "Watchers are checking every ledger. Guardian will re-check on-chain before any lockdown.";
+        "Watchers check every ledger. The guardian re-checks on-chain state before any lockdown.";
       netDot.className = "status-dot accent pulse";
     }
 
@@ -582,7 +583,7 @@ async function poll(config: DashboardConfig): Promise<void> {
       ? Math.max(0, nowSecs - Number(oracleLast.timestamp))
       : null;
     el("oracle-summary").textContent = oracleLast
-      ? `${oracleAsset}/USD ${formatPrice(oracleLast.price, oracleDecimals)} (${formatAge(oracleAgeSecs ?? 0)})`
+      ? `${oracleAsset}/USD ${formatPrice(oracleLast.price, oracleDecimals)} · ${formatAge(oracleAgeSecs ?? 0)}`
       : "No price";
     if (oracleId) {
       const oracleExp = el<HTMLAnchorElement>("oracle-explorer");
@@ -601,26 +602,38 @@ async function poll(config: DashboardConfig): Promise<void> {
     const devWindow = devTw?.window_ledgers ?? 10;
     const devEval = computeOracleDeviationBps(oraclePrices, devWindow, nowSecs);
     const devTripped = devEval.bps > devThresholdBps;
+    const devFillPct = Math.min(
+      100,
+      Math.max(devEval.bps > 0 ? 4 : 0, (devEval.bps / Math.max(1, devThresholdBps)) * 100)
+    );
 
     const staleWindow = staleTw?.window_ledgers ?? 12;
     const staleMaxSecs = staleWindow * 5;
     const staleTripped =
       oracleAgeSecs === null ? true : oracleAgeSecs > staleMaxSecs;
+    const staleFillPct =
+      oracleAgeSecs === null
+        ? 100
+        : Math.min(100, Math.max(2, (oracleAgeSecs / Math.max(1, staleMaxSecs)) * 100));
 
     const twCards = [
       {
         name: "Oracle deviation",
         rule: `Trips if ${oracleAsset}/USD moves > ${(devThresholdBps / 100).toFixed(0)}% in ${devWindow} ledgers (~${devWindow * 5}s)`,
-        reading: `Move: ${(devEval.bps / 100).toFixed(2)}% · Price: ${oracleLast ? formatPrice(oracleLast.price, oracleDecimals) : "--"}`,
+        val: `${(devEval.bps / 100).toFixed(2)}% move · ${oracleLast ? formatPrice(oracleLast.price, oracleDecimals) : "--"}`,
+        limit: `Limit ${(devThresholdBps / 100).toFixed(0)}%`,
+        fillPct: devFillPct,
         tripped: devTripped,
       },
       {
         name: "Stale oracle",
         rule: `Trips if ${oracleAsset}/USD is older than ${staleWindow} ledgers (~${staleMaxSecs}s)`,
-        reading:
+        val:
           oracleAgeSecs !== null
-            ? `Last update: ${formatAge(oracleAgeSecs)}`
+            ? `Updated ${formatAge(oracleAgeSecs)}`
             : "No price recorded",
+        limit: `Limit ${staleMaxSecs}s`,
+        fillPct: staleFillPct,
         tripped: staleTripped,
       },
     ];
@@ -628,15 +641,21 @@ async function poll(config: DashboardConfig): Promise<void> {
     el("tripwire-list").innerHTML = twCards
       .map(
         (tw) => `
-          <div class="tw-row">
-            <div class="tw-info">
+          <div class="tw-card ${tw.tripped ? "tripped" : ""}">
+            <div class="tw-top">
               <div class="tw-name">${escapeHtml(tw.name)}</div>
-              <div class="tw-rule">${escapeHtml(tw.rule)}</div>
-              <div class="tw-reading mono">${escapeHtml(tw.reading)}</div>
+              <span class="tag ${tw.tripped ? "tag-danger" : "tag-accent"}">
+                ${tw.tripped ? "Tripped" : "OK"}
+              </span>
             </div>
-            <span class="tag ${tw.tripped ? "tag-danger" : "tag-accent"}">
-              ${tw.tripped ? "Tripped" : "OK"}
-            </span>
+            <div class="tw-rule">${escapeHtml(tw.rule)}</div>
+            <div class="tw-meter-row mono">
+              <span class="tw-meter-val">${escapeHtml(tw.val)}</span>
+              <span>${escapeHtml(tw.limit)}</span>
+            </div>
+            <div class="tw-bar" aria-hidden="true">
+              <div class="tw-bar-fill" style="width:${tw.fillPct.toFixed(1)}%"></div>
+            </div>
           </div>
         `
       )
@@ -701,11 +720,19 @@ async function poll(config: DashboardConfig): Promise<void> {
     } else {
       el("calls-list").innerHTML = allRows
         .map((row) => {
+          const rowAccent =
+            row.resultClass === "tag-danger"
+              ? "row-danger"
+              : row.resultClass === "tag-warn"
+                ? "row-warn"
+                : row.resultClass === "tag-accent"
+                  ? "row-accent"
+                  : "";
           const txCell = row.txHash
             ? `<a class="ext-link mono" href="${config.explorerUrl}/tx/${row.txHash}" target="_blank" rel="noopener noreferrer">tx &nearr;</a>`
             : `<span class="call-tx-none mono">--</span>`;
           return `
-            <div class="call-row">
+            <div class="call-row ${rowAccent}">
               <span class="call-ledger mono">#${row.ledger}</span>
               <div class="call-rule">
                 <div class="call-rule-name">${escapeHtml(row.rule)}</div>
