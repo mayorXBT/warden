@@ -185,6 +185,12 @@ Set these environment variables in `.env` (or your host environment):
 | `STELLAR_NETWORK_PASSPHRASE` | No | `Test SDF Network ; September 2015` | Network passphrase |
 | `WATCHER_POLL_MS` | No | `3000` | Poll interval in milliseconds |
 | `WATCHER_CALLS_FILE` | No | `watcher/calls.jsonl` | Local JSONL log of watcher calls |
+| `DISCORD_WEBHOOK_URL` | No | none | Discord webhook for lockdown, rejected, and all-clear alerts |
+| `SLACK_WEBHOOK_URL` | No | none | Slack incoming webhook for alerts |
+| `TELEGRAM_BOT_TOKEN` | No | none | Telegram bot token (pair with `TELEGRAM_CHAT_ID`) |
+| `TELEGRAM_CHAT_ID` | No | none | Telegram chat or channel ID for alerts |
+| `ALERT_WEBHOOK_URL` | No | none | Generic JSON webhook (PagerDuty, Opsgenie, n8n, custom) |
+| `WARDEN_DASHBOARD_URL` | No | `https://warden.cefo.dev` | Base URL used for Ward status links inside alerts |
 
 Start the watcher:
 
@@ -197,6 +203,18 @@ For a single check pass (useful in tests or cron jobs):
 
 ```bash
 npm --prefix watcher run watch:once
+```
+
+To verify your Discord, Slack, Telegram, or webhook alerts without waiting for a real trip:
+
+```bash
+npm --prefix watcher run test-alert
+```
+
+To track your Ward live in the browser without self-hosting, open the hosted status page with your contract ID (or select it from the Ward dropdown on `/app`):
+
+```text
+https://warden.cefo.dev/app/?ward=<YOUR_WARD_CONTRACT_ID>
 ```
 
 **Current MVP limit:** `guardian.report()` currently checks an owner-managed allowlist (`is_watcher_allowed`). Before a new watcher address can submit reports, the guardian owner must allowlist it:

@@ -105,14 +105,41 @@
         </div>
       </div>
 
-      <!-- Sub-header row: Ward group label + quiet inline status -->
+      <!-- Sub-header row: Ward switcher + quiet inline status -->
       <div class="group-bar">
-        <span class="group-title">WUSDC Ward</span>
+        <div class="ward-switcher">
+          <select id="ward-select" class="ward-select" aria-label="Select protected Ward">
+            <option value="">WUSDC Demo Ward</option>
+          </select>
+          <button
+            class="ward-custom-btn"
+            id="ward-custom-toggle"
+            type="button"
+            title="Track any Ward contract ID registered on this guardian"
+          >
+            Track ID
+          </button>
+        </div>
         <span class="inline-status" id="inline-status">
           <span class="status-dot accent" id="inline-status-dot" aria-hidden="true"></span>
           <span id="inline-status-text">Checking...</span>
         </span>
       </div>
+
+      <!-- Custom Ward ID lookup (hidden until Track ID is clicked) -->
+      <form class="ward-custom-bar" id="ward-custom-bar" hidden>
+        <input
+          id="ward-custom-input"
+          class="ward-custom-input mono"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="Paste Ward contract ID (C...)"
+          aria-label="Ward contract ID"
+        />
+        <button class="btn btn-primary btn-xs" type="submit">Load</button>
+        <button class="btn btn-ghost btn-xs" id="ward-custom-cancel" type="button">Cancel</button>
+      </form>
 
       <!-- 4 Tripwire Rows (30 slim squares each) -->
       <div class="card tripwires-card" id="tripwires-card">

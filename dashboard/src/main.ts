@@ -122,6 +122,68 @@ let activeStepSummary = "";
 let runnerAvailable = true;
 let lastLatestLedger = 0;
 let lastFlashKind: TripwireKind | null = null;
+let activeWardId = "";
+let registeredWards: string[] = [];
+
+function isValidContractId(id: string): boolean {
+  return /^C[A-Z2-7]{55}$/.test(id.trim());
+}
+
+function renderWardSelector(config: DashboardConfig): void {
+  const select = el<HTMLSelectElement>("ward-select");
+  const ids = Array.from(
+    new Set([config.wardContractId, ...registeredWards, activeWardId].filter(Boolean))
+  );
+  const currentVal = activeWardId || config.wardContractId;
+  const sig = `${ids.join(",")}|${currentVal}`;
+  if (select.dataset.sig === sig) return;
+  select.dataset.sig = sig;
+
+  select.innerHTML = ids
+    .map((id) => {
+      const label =
+        id === config.wardContractId
+          ? `WUSDC Demo Ward (${shortAddr(id)})`
+          : `Ward ${shortAddr(id)}`;
+      return `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
+    })
+    .join("");
+  select.value = currentVal;
+}
+
+function switchWard(wardId: string, config: DashboardConfig): void {
+  const clean = wardId.trim();
+  if (!isValidContractId(clean)) {
+    showNotice("Invalid Soroban contract ID. Expected a 56-character C... address.", true);
+    return;
+  }
+  if (clean === activeWardId) return;
+
+  activeWardId = clean;
+  windowPageOffset = 0;
+  observedCheckWindows = new Set<number>();
+  watcherCheckRows = [];
+  renderedIncidentKeys = new Set<string>();
+  lastCheckLedger = 0;
+  lastFlashKind = null;
+  hideSquareTooltip();
+  hideNotice();
+
+  const url = new URL(window.location.href);
+  if (clean === config.wardContractId) {
+    url.searchParams.delete("ward");
+  } else {
+    url.searchParams.set("ward", clean);
+  }
+  window.history.replaceState({}, "", url.toString());
+
+  renderWardSelector(config);
+  updateActionButtons(false);
+  renderSkeletonSquares();
+  el("calls-list").innerHTML =
+    '<div class="empty-state">Loading on-chain calls for this Ward...</div>';
+  void poll(config);
+}
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -254,13 +316,13 @@ function parseRpcEvents(rawEvents: rpc.Api.EventResponse[]): ChainEvent[] {
 async function fetchLiveEvents(
   server: rpc.Server,
   config: DashboardConfig,
+  wardId: string,
+  oracleId: string,
   latestLedger: number
 ): Promise<{ events: ChainEvent[]; liveOk: boolean }> {
-  const contractIds = [
-    config.guardianContractId,
-    config.wardContractId,
-    config.oracleContractId ?? "",
-  ].filter(Boolean);
+  const contractIds = Array.from(
+    new Set([config.guardianContractId, wardId, oracleId].filter(Boolean))
+  );
 
   const candidates = Array.from(
     new Set([
@@ -282,7 +344,9 @@ async function fetchLiveEvents(
           limit: 100,
         });
         anySucceeded = true;
-        const parsed = parseRpcEvents(res.events);
+        const parsed = parseRpcEvents(res.events).filter(
+          (ev) => ev.ns !== "guard" || String(ev.topics?.[2] ?? "") === wardId
+        );
         collected.push(...parsed);
         if (res.events.length < 100 || !res.cursor) break;
         cursor = res.cursor;
@@ -461,6 +525,12 @@ function hideNotice(): void {
 function updateActionButtons(isPaused: boolean): void {
   const drillBtn = el<HTMLButtonElement>("run-drill-btn");
   const resetBtn = el<HTMLButtonElement>("reset-btn");
+  const isDemo =
+    !currentConfig || !activeWardId || activeWardId === currentConfig.wardContractId;
+
+  drillBtn.hidden = !isDemo;
+  resetBtn.hidden = !isDemo;
+  if (!isDemo) return;
 
   if (isActionRunning) {
     drillBtn.disabled = true;
@@ -849,12 +919,13 @@ function renderIncidentsList(
 async function poll(config: DashboardConfig): Promise<void> {
   const server = new rpc.Server(config.rpcUrl);
   const pass = config.networkPassphrase || Networks.TESTNET;
-  const oracleId = config.oracleContractId ?? "";
-  const oracleAsset = config.oracleAssetSymbol ?? "USTRY";
+  const wardId = activeWardId || config.wardContractId;
+  const isDemoWard = wardId === config.wardContractId;
 
   try {
     const [
       latest,
+      wardsListRaw,
       isPausedRaw,
       holdUntilRaw,
       tvlRaw,
@@ -862,75 +933,47 @@ async function poll(config: DashboardConfig): Promise<void> {
       wardAdminRaw,
       wardRecRaw,
       tripwiresRaw,
-      oracleLastRaw,
-      oraclePricesRaw,
-      oracleDecimalsRaw,
     ] = await Promise.all([
       server.getLatestLedger(),
-      simulateRead<boolean>(server, pass, config.wardContractId, "is_paused"),
-      simulateRead<number>(server, pass, config.wardContractId, "hold_until"),
-      simulateRead<bigint | number | string>(
+      simulateRead<string[]>(
         server,
         pass,
-        config.wardContractId,
-        "tvl"
+        config.guardianContractId,
+        "list_wards"
+      ).catch(() => null),
+      simulateRead<boolean>(server, pass, wardId, "is_paused").catch(() => null),
+      simulateRead<number>(server, pass, wardId, "hold_until").catch(() => null),
+      simulateRead<bigint | number | string>(server, pass, wardId, "tvl").catch(
+        () => null
       ),
       simulateRead<bigint | number | string>(
         server,
         pass,
-        config.wardContractId,
+        wardId,
         "outflow_in_window",
         [nativeToScVal(10, { type: "u32" })]
-      ),
-      simulateRead<string>(server, pass, config.wardContractId, "admin"),
+      ).catch(() => null),
+      simulateRead<string>(server, pass, wardId, "admin").catch(() => null),
       simulateRead<Record<string, unknown>>(
         server,
         pass,
         config.guardianContractId,
         "get_ward",
-        [new Address(config.wardContractId).toScVal()]
-      ),
+        [new Address(wardId).toScVal()]
+      ).catch(() => null),
       simulateRead<Record<string, unknown>[]>(
         server,
         pass,
         config.guardianContractId,
         "list_tripwires",
-        [new Address(config.wardContractId).toScVal()]
-      ),
-      oracleId
-        ? simulateRead<Record<string, unknown>>(
-            server,
-            pass,
-            oracleId,
-            "lastprice",
-            [encodeOtherAsset(oracleAsset)]
-          )
-        : Promise.resolve(null),
-      oracleId
-        ? simulateRead<Record<string, unknown>[]>(
-            server,
-            pass,
-            oracleId,
-            "prices",
-            [encodeOtherAsset(oracleAsset), nativeToScVal(20, { type: "u32" })]
-          )
-        : Promise.resolve(null),
-      oracleId
-        ? simulateRead<number>(server, pass, oracleId, "decimals")
-        : Promise.resolve(14),
+        [new Address(wardId).toScVal()]
+      ).catch(() => null),
     ]);
 
-    const latestLedger = latest.sequence;
-    lastLatestLedger = latestLedger;
-    observedCheckWindows.add(windowIndexForLedger(latestLedger));
-
-    const isPaused = Boolean(isPausedRaw);
-    const holdUntil = Number(holdUntilRaw ?? 0);
-    const oracleDecimals = Number(oracleDecimalsRaw ?? 14);
-    const tvl = BigInt(tvlRaw ?? 0);
-    const outflow = BigInt(outflowRaw ?? 0);
-    const currentAdmin = String(wardAdminRaw ?? "");
-    const registeredAdmin = String(wardRecRaw?.registered_admin ?? currentAdmin);
+    if (Array.isArray(wardsListRaw)) {
+      registeredWards = wardsListRaw.map((w) => String(w));
+      renderWardSelector(config);
+    }
 
     const tripwires: Tripwire[] = Array.isArray(tripwiresRaw)
       ? tripwiresRaw.map((t) => ({
@@ -944,6 +987,45 @@ async function poll(config: DashboardConfig): Promise<void> {
           asset_symbol: t.asset_symbol ? String(t.asset_symbol) : undefined,
         }))
       : [];
+
+    const oracleTw = tripwires.find(
+      (t) => (t.kind === "OracleDeviation" || t.kind === "OracleStale") && t.oracle
+    );
+    const oracleId = oracleTw?.oracle ?? (isDemoWard ? config.oracleContractId ?? "" : "");
+    const oracleAsset =
+      oracleTw?.asset_symbol ?? (isDemoWard ? config.oracleAssetSymbol ?? "USTRY" : "");
+
+    const [oracleLastRaw, oraclePricesRaw, oracleDecimalsRaw] = oracleId && oracleAsset
+      ? await Promise.all([
+          simulateRead<Record<string, unknown>>(
+            server,
+            pass,
+            oracleId,
+            "lastprice",
+            [encodeOtherAsset(oracleAsset)]
+          ).catch(() => null),
+          simulateRead<Record<string, unknown>[]>(
+            server,
+            pass,
+            oracleId,
+            "prices",
+            [encodeOtherAsset(oracleAsset), nativeToScVal(20, { type: "u32" })]
+          ).catch(() => null),
+          simulateRead<number>(server, pass, oracleId, "decimals").catch(() => 14),
+        ])
+      : [null, null, 14];
+
+    const latestLedger = latest.sequence;
+    lastLatestLedger = latestLedger;
+    observedCheckWindows.add(windowIndexForLedger(latestLedger));
+
+    const isPaused = Boolean(isPausedRaw);
+    const holdUntil = Number(holdUntilRaw ?? 0);
+    const oracleDecimals = Number(oracleDecimalsRaw ?? 14);
+    const tvl = BigInt(tvlRaw ?? 0);
+    const outflow = BigInt(outflowRaw ?? 0);
+    const currentAdmin = String(wardAdminRaw ?? "");
+    const registeredAdmin = String(wardRecRaw?.registered_admin ?? currentAdmin);
 
     const oracleLast: PriceData | null = oracleLastRaw
       ? {
@@ -960,7 +1042,7 @@ async function poll(config: DashboardConfig): Promise<void> {
       : [];
 
     // Footer contract links
-    el("footer-meta").innerHTML = `Stellar Testnet · Guardian <a class="footer-contract" href="${config.explorerUrl}/contract/${config.guardianContractId}" target="_blank" rel="noopener noreferrer">${shortAddr(config.guardianContractId)}</a> · Ward <a class="footer-contract" href="${config.explorerUrl}/contract/${config.wardContractId}" target="_blank" rel="noopener noreferrer">${shortAddr(config.wardContractId)}</a>`;
+    el("footer-meta").innerHTML = `Stellar Testnet · Guardian <a class="footer-contract" href="${config.explorerUrl}/contract/${config.guardianContractId}" target="_blank" rel="noopener noreferrer">${shortAddr(config.guardianContractId)}</a> · Ward <a class="footer-contract" href="${config.explorerUrl}/contract/${wardId}" target="_blank" rel="noopener noreferrer">${shortAddr(wardId)}</a>`;
 
     const nowSecs = Math.floor(Date.now() / 1000);
     const oracleAgeSecs = oracleLast
@@ -977,7 +1059,9 @@ async function poll(config: DashboardConfig): Promise<void> {
     const drainThreshold = BigInt(drainTw?.threshold_bps ?? 2000);
     const drainBase = tvl + outflow;
     const drainTripped =
-      outflow > 0n && outflow * 10_000n > drainBase * drainThreshold;
+      Boolean(drainTw) &&
+      outflow > 0n &&
+      outflow * 10_000n > drainBase * drainThreshold;
 
     const adminTripped =
       Boolean(currentAdmin) &&
@@ -987,12 +1071,13 @@ async function poll(config: DashboardConfig): Promise<void> {
     const devThresholdBps = devTw?.threshold_bps ?? 2000;
     const devWindow = devTw?.window_ledgers ?? 10;
     const devEval = computeOracleDeviationBps(oraclePrices, devWindow, nowSecs);
-    const devTripped = devEval.bps > devThresholdBps;
+    const devTripped = Boolean(devTw) && devEval.bps > devThresholdBps;
 
     const staleWindow = staleTw?.window_ledgers ?? 12;
     const staleMaxSecs = staleWindow * 5;
     const staleTripped =
-      oracleAgeSecs === null ? true : oracleAgeSecs > staleMaxSecs;
+      Boolean(staleTw) &&
+      (oracleAgeSecs === null ? true : oracleAgeSecs > staleMaxSecs);
 
     const trippedMap: Record<TripwireKind, boolean> = {
       VaultDrain: drainTripped,
@@ -1003,13 +1088,28 @@ async function poll(config: DashboardConfig): Promise<void> {
 
     const okTripwiresCount = TRIPWIRE_ORDER.filter((k) => !trippedMap[k]).length;
 
-    // Fetch live RPC events + merge with snapshot + live drill events
+    // Fetch live RPC events + merge with snapshot (demo Ward only) + live drill events
     const { events: liveEvents, liveOk } = await fetchLiveEvents(
       server,
       config,
+      wardId,
+      oracleId,
       latestLedger
     );
-    const mergedEvents = mergeEvents(liveEvents, snapshotEvents, liveDrillEvents);
+    const mergedEvents = mergeEvents(
+      liveEvents,
+      isDemoWard ? snapshotEvents : [],
+      isDemoWard ? liveDrillEvents : []
+    );
+
+    if (!wardRecRaw && !isActionRunning) {
+      showNotice(
+        `Ward ${escapeHtml(shortAddr(wardId))} is not registered on this guardian yet. <a class="ext-link" href="/docs/">See integration guide &rarr;</a>`,
+        false
+      );
+    } else if (!isActionRunning) {
+      hideNotice();
+    }
 
     // Find latest lockdown event for red status banner
     const latestLockEv = mergedEvents.find(
@@ -1079,10 +1179,6 @@ async function poll(config: DashboardConfig): Promise<void> {
       : `Snapshot fallback · ${allCalls.length} recent`;
 
     renderIncidentsList(allCalls, config.explorerUrl);
-
-    if (!isActionRunning) {
-      hideNotice();
-    }
   } catch (err) {
     showNotice(
       `Could not reach Stellar testnet RPC (${escapeHtml((err as Error).message)}). Retrying every 5 seconds.`,
@@ -1358,6 +1454,46 @@ async function boot(): Promise<void> {
 
   const config = (await cfgRes.json()) as DashboardConfig;
   currentConfig = config;
+
+  const urlWard = new URLSearchParams(window.location.search).get("ward")?.trim();
+  activeWardId =
+    urlWard && isValidContractId(urlWard) ? urlWard : config.wardContractId;
+  renderWardSelector(config);
+  updateActionButtons(false);
+
+  el<HTMLSelectElement>("ward-select").addEventListener("change", (e) => {
+    const selected = (e.target as HTMLSelectElement).value;
+    if (selected) switchWard(selected, config);
+  });
+
+  const customBar = el<HTMLFormElement>("ward-custom-bar");
+  const customInput = el<HTMLInputElement>("ward-custom-input");
+
+  el("ward-custom-toggle").addEventListener("click", () => {
+    customBar.hidden = !customBar.hidden;
+    if (!customBar.hidden) {
+      customInput.value = activeWardId !== config.wardContractId ? activeWardId : "";
+      customInput.focus();
+    }
+  });
+
+  el("ward-custom-cancel").addEventListener("click", () => {
+    customBar.hidden = true;
+  });
+
+  customBar.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = customInput.value.trim();
+    if (!isValidContractId(val)) {
+      showNotice(
+        "Invalid Soroban contract ID. Expected a 56-character C... address.",
+        true
+      );
+      return;
+    }
+    customBar.hidden = true;
+    switchWard(val, config);
+  });
 
   el("run-drill-btn").addEventListener("click", () => {
     void runStreamAction(

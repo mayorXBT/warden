@@ -241,11 +241,38 @@ stellar contract invoke \
                   <td>No</td>
                   <td>Poll interval in ms (default <code>3000</code>)</td>
                 </tr>
+                <tr>
+                  <td><code>DISCORD_WEBHOOK_URL</code></td>
+                  <td>No</td>
+                  <td>Discord webhook for lockdown, rejected, and all-clear alerts</td>
+                </tr>
+                <tr>
+                  <td><code>SLACK_WEBHOOK_URL</code></td>
+                  <td>No</td>
+                  <td>Slack incoming webhook for alerts</td>
+                </tr>
+                <tr>
+                  <td><code>TELEGRAM_BOT_TOKEN</code> + <code>TELEGRAM_CHAT_ID</code></td>
+                  <td>No</td>
+                  <td>Telegram Bot API alerts</td>
+                </tr>
+                <tr>
+                  <td><code>ALERT_WEBHOOK_URL</code></td>
+                  <td>No</td>
+                  <td>Generic JSON webhook (PagerDuty, Opsgenie, n8n, custom)</td>
+                </tr>
               </tbody>
             </table>
           </div>
           <pre class="code-block"><code>npm --prefix watcher install
-npm --prefix watcher run watch</code></pre>
+npm --prefix watcher run watch
+# verify your alert webhooks without waiting for a real trip:
+npm --prefix watcher run test-alert</code></pre>
+          <p>
+            Track your Ward live without self-hosting by selecting it from the Ward dropdown
+            on <a href="/app/">/app</a> or opening
+            <code>/app/?ward=&lt;YOUR_WARD_CONTRACT_ID&gt;</code>.
+          </p>
           <p class="note">
             <strong>MVP note:</strong> In the current version, the guardian owner must
             allowlist each watcher address via <code>add_watcher --watcher &lt;PUBLIC&gt;</code>.
