@@ -27,6 +27,8 @@ function loadDotEnv(filePath: string): void {
   }
 }
 
+import { AlertConfig } from "./alerts.js";
+
 export interface WatcherConfig {
   rpcUrl: string;
   networkPassphrase: string;
@@ -43,18 +45,21 @@ export interface WatcherConfig {
   callsFile: string;
   stateFile: string;
   once: boolean;
+  testAlert: boolean;
+  alerts: AlertConfig;
 }
 
 export function loadConfig(): WatcherConfig {
   loadDotEnv(resolve(REPO_ROOT, ".env"));
 
+  const testAlert = process.argv.includes("--test-alert");
   const guardianContractId = process.env.GUARDIAN_CONTRACT_ID ?? "";
   const watcherSecret = process.env.WATCHER_SECRET ?? "";
 
-  if (!guardianContractId) {
+  if (!testAlert && !guardianContractId) {
     throw new Error("Missing GUARDIAN_CONTRACT_ID in .env or environment.");
   }
-  if (!watcherSecret) {
+  if (!testAlert && !watcherSecret) {
     throw new Error("Missing WATCHER_SECRET in .env or environment.");
   }
 
@@ -90,5 +95,14 @@ export function loadConfig(): WatcherConfig {
     callsFile: resolve(__dirname, "..", process.env.WATCHER_CALLS_FILE ?? "calls.jsonl"),
     stateFile: resolve(__dirname, "..", process.env.WATCHER_STATE_FILE ?? "state.json"),
     once,
+    testAlert,
+    alerts: {
+      discordWebhookUrl: process.env.DISCORD_WEBHOOK_URL || undefined,
+      slackWebhookUrl: process.env.SLACK_WEBHOOK_URL || undefined,
+      telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || undefined,
+      telegramChatId: process.env.TELEGRAM_CHAT_ID || undefined,
+      webhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
+      dashboardUrl: process.env.WARDEN_DASHBOARD_URL ?? "https://warden.cefo.dev",
+    },
   };
 }

@@ -1,5 +1,10 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { scValToNative } from "@stellar/stellar-sdk";
+import {
+  activeAlertChannels,
+  AlertEventKind,
+  dispatchAlerts,
+} from "./alerts.js";
 import { loadConfig, WatcherConfig } from "./config.js";
 import { TripwireInfo, WardenClient, WardInfo } from "./stellar.js";
 
@@ -45,6 +50,43 @@ function saveState(file: string, state: WatcherState): void {
   writeFileSync(file, JSON.stringify(state, null, 2) + "\n", "utf8");
 }
 
+const sentAlertKeys = new Set<string>();
+
+function maybeSendAlert(config: WatcherConfig, entry: CallEntry): void {
+  if (
+    entry.kind !== "lockdown" &&
+    entry.kind !== "rejected" &&
+    entry.kind !== "all_clear"
+  ) {
+    return;
+  }
+  const channels = activeAlertChannels(config.alerts);
+  if (channels.length === 0) return;
+
+  const dedupeKey = entry.txHash
+    ? `${entry.kind}:${entry.txHash}`
+    : `${entry.kind}:${entry.ward ?? ""}:${entry.ledger}`;
+  if (sentAlertKeys.has(dedupeKey)) return;
+  sentAlertKeys.add(dedupeKey);
+
+  void dispatchAlerts(config.alerts, {
+    kind: entry.kind as AlertEventKind,
+    guardian: config.guardianContractId,
+    ward: entry.ward,
+    tripwireId: entry.tripwireId,
+    tripwireKind: entry.tripwireKind,
+    ledger: entry.ledger,
+    detail: entry.detail,
+    txHash: entry.txHash,
+    explorerUrl: config.explorerUrl,
+    ts: entry.ts,
+  }).then(({ sent }) => {
+    if (sent.length > 0) {
+      console.log(`[alerts] Sent ${entry.kind} alert to ${sent.join(", ")}`);
+    }
+  });
+}
+
 function logCall(config: WatcherConfig, entry: CallEntry): void {
   const full: CallEntry = entry.txHash
     ? { ...entry, explorerUrl: `${config.explorerUrl}/tx/${entry.txHash}` }
@@ -55,6 +97,7 @@ function logCall(config: WatcherConfig, entry: CallEntry): void {
   const tw = full.tripwireId ? ` tw#${full.tripwireId}` : "";
   const tx = full.txHash ? ` tx=${full.txHash.slice(0, 12)}...` : "";
   console.log(`[${full.ts}] [L${full.ledger}] ${tag}${tw} ${full.detail}${tx}`);
+  maybeSendAlert(config, full);
 }
 
 async function evaluateTripwire(
@@ -374,6 +417,33 @@ async function maybeKeepAliveOracle(
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  const alertChannels = activeAlertChannels(config.alerts);
+
+  if (config.testAlert) {
+    if (alertChannels.length === 0) {
+      console.error(
+        "[alerts] No alert channels configured. Set DISCORD_WEBHOOK_URL, SLACK_WEBHOOK_URL, TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or ALERT_WEBHOOK_URL in .env."
+      );
+      process.exit(1);
+    }
+    const res = await dispatchAlerts(config.alerts, {
+      kind: "test",
+      guardian: config.guardianContractId || "TEST_GUARDIAN",
+      ward: process.env.WARD_CONTRACT_ID || undefined,
+      tripwireId: 3,
+      tripwireKind: "OracleDeviation",
+      ledger: 0,
+      detail: "Test alert from Warden watcher. Lockdown, rejected-report, and all-clear notifications will arrive here.",
+      explorerUrl: config.explorerUrl,
+      ts: new Date().toISOString(),
+    });
+    console.log(
+      `[alerts] Test complete. sent=[${res.sent.join(", ")}] failed=[${res.failed.join(", ")}]`
+    );
+    if (res.failed.length > 0) process.exit(1);
+    return;
+  }
+
   const client = new WardenClient(
     config.rpcUrl,
     config.networkPassphrase,
@@ -388,7 +458,7 @@ async function main(): Promise<void> {
   };
 
   console.log(
-    `[watcher] Started (watcher=${client.watcherPublic}, guardian=${config.guardianContractId}, once=${config.once}, keepAlive=${config.keepAlive})`
+    `[watcher] Started (watcher=${client.watcherPublic}, guardian=${config.guardianContractId}, once=${config.once}, keepAlive=${config.keepAlive}, alerts=${alertChannels.length > 0 ? alertChannels.join(",") : "none"})`
   );
 
   if (config.once) {

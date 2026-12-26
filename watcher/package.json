@@ -8,6 +8,7 @@
     "watch": "tsx src/index.ts",
     "watch:once": "tsx src/index.ts --once",
     "watch:keepalive": "tsx src/index.ts --keep-alive",
+    "test-alert": "tsx src/index.ts --test-alert",
     "start": "node dist/index.js"
   },
   "dependencies": {
