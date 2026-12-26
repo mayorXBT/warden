@@ -126,7 +126,14 @@ let activeWardId = "";
 let registeredWards: string[] = [];
 
 function isValidContractId(id: string): boolean {
-  return /^C[A-Z2-7]{55}$/.test(id.trim());
+  const clean = id.trim();
+  if (!/^C[A-Z2-7]{55}$/.test(clean)) return false;
+  try {
+    new Address(clean);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function renderWardSelector(config: DashboardConfig): void {

@@ -383,7 +383,7 @@ body {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  max-width: 260px;
+  max-width: 320px;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
