@@ -55,14 +55,14 @@ This is the YieldBlox oracle attack stopped on Stellar Testnet (`drills/oracle-s
 
 ```mermaid
 flowchart LR
-    W["Watchers (every ledger)"] -->|"report(ward, tripwire_id)"| G["Guardian (Soroban)"]
-    G -->|"re-check Ward / SEP-40"| V["Ward & Oracle"]
-    V -->|"live state"| G
-    G -->|"holds: pause(hold_until)"| V
-    G -->|"false: guard.rejected"| E["On-Chain Events"]
-    G -->|"guard.lockdown"| E
-    E --> D["Live Demo (Vercel)"]
-    A["Ward Admin"] -->|"after hold: all_clear"| G
+    W[Watchers] -->|report trip| G[Guardian]
+    G -->|re-check state| V[Ward and Oracle]
+    V -->|live state| G
+    G -->|confirmed pause| V
+    G -->|false reject| E[On-Chain Events]
+    G -->|lockdown event| E
+    E --> D[Live App]
+    A[Ward Admin] -->|all clear| G
 ```
 
 ## Protect your protocol
