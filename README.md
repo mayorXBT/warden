@@ -7,7 +7,8 @@
 
   <p>
     <a href="https://youtu.be/weIYeybfvq8">Demo video</a> ·
-    <a href="https://warden.cefo.dev/app/">Live demo</a> ·
+    <a href="https://warden.cefo.dev/app/">Live app</a> ·
+    <a href="https://t.me/WardenREbot">Telegram bot</a> ·
     <a href="https://warden.cefo.dev/docs/">Docs</a> ·
     <a href="#how-it-works">How it works</a> ·
     <a href="#headline-drill">Drills</a> ·
@@ -37,6 +38,8 @@ On February 22, 2026, the YieldBlox DAO lending pool on Blend V2 lost ~$10.2M in
 Try Warden live on Stellar Testnet at **[warden.cefo.dev/app](https://warden.cefo.dev/app/)**.
 
 Click **Run oracle spike drill** to send a fake report (rejected on-chain), push a real 10x `USTRY/USD` oracle spike, and watch the guardian re-check on-chain and fire lockdown. Click **Reset** to clear the hold and re-arm.
+
+Any Ward registered on the guardian can be tracked on the hosted app via the Ward dropdown or `/app/?ward=<WARD_ID>`. Click **Alerts** (or message **[@WardenREbot](https://t.me/WardenREbot)** with `/watch <WARD_ID>`) for automatic Telegram notifications on lockdowns, rejected fake reports, and all clears.
 
 ![Warden live testnet demo](docs/assets/demo.png)
 
@@ -71,7 +74,7 @@ Full 4-step guide with Rust snippets and CLI commands in **[docs/INTEGRATE.md](d
 
 1. **Make your contract a Ward**: add `pause`, `unpause`, `is_paused`, and `admin` (plus `tvl` and `outflow_in_window` for `VaultDrain`).
 2. **Register with the guardian**: call `register_ward` and configure tripwires (`VaultDrain`, `AdminChange`, `OracleDeviation`, `OracleStale`).
-3. **Run a watcher**: point `watcher/` at the guardian; it discovers registered Wards automatically.
+3. **Run a watcher & connect alerts**: point `watcher/` at the guardian (discovers Wards automatically; supports Discord, Slack, Telegram, and webhook alerts), or track your Ward directly at `warden.cefo.dev/app/?ward=<WARD_ID>` and subscribe via **[@WardenREbot](https://t.me/WardenREbot)** (`/watch <WARD_ID>`).
 4. **Recover after lockdown**: once the hold ends, the Ward admin calls `guardian.all_clear(ward)`.
 
 ### Set it up with your AI agent
@@ -147,8 +150,9 @@ Tests: `cargo test` · Builds: `npm --prefix watcher run build && npm --prefix d
 ```text
 warden/
 ├── contracts/   Soroban contracts: ward (WUSDC SAC vault), guardian (re-check + registry), oracle (SEP-40)
-├── watcher/     TypeScript watcher polling every ledger and reporting trips
-├── dashboard/   Landing (/), live status & drill page (/app), docs (/docs), and Vercel API
+├── watcher/     TypeScript watcher polling every ledger, reporting trips, and sending webhook alerts
+├── dashboard/   Landing (/), multi-Ward status & drill app (/app), docs (/docs), and Vercel API + Telegram webhook
+├── worker/      Cloudflare Worker 1-min cron scanning guardian events and pushing @WardenREbot alerts
 ├── drills/      Testnet attack and recovery scripts
 ├── docs/        Integration guide (INTEGRATE.md) and assets
 └── scripts/     Setup, funding, deployment, and event snapshot scripts
