@@ -12,12 +12,11 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   animateSheetEntrance,
-  attachMagneticButtons,
-  collapseAndHide,
+  EASE_OUT,
+  fadeAndHide,
   gsap,
   initStickyNavMotion,
   prefersReducedMotion,
-  triggerStatusBurst,
 } from "./motion";
 
 interface DashboardConfig {
@@ -73,7 +72,7 @@ interface IncidentRow {
   key: string;
   ledger: number;
   tsMs: number;
-  tag: "LOCKDOWN" | "REJECTED" | "ALL CLEAR" | "CHECK";
+  tag: "Lockdown" | "Rejected" | "All clear" | "Check";
   tagClass: "tag-danger" | "tag-warn" | "tag-accent" | "tag-muted";
   title: string;
   subtitle: string;
@@ -473,7 +472,7 @@ function eventToIncidentRow(
       key: `ev:${ev.txHash}:lockdown`,
       ledger: ev.ledger,
       tsMs,
-      tag: "LOCKDOWN",
+      tag: "Lockdown",
       tagClass: "tag-danger",
       title: lockdownTitleForKind(kind),
       subtitle: `${kind ?? "Guardian"} · ledger ${ev.ledger}`,
@@ -487,7 +486,7 @@ function eventToIncidentRow(
       key: `ev:${ev.txHash}:rejected`,
       ledger: ev.ledger,
       tsMs,
-      tag: "REJECTED",
+      tag: "Rejected",
       tagClass: "tag-warn",
       title: "Fake report rejected by guardian",
       subtitle: `${kind ?? "Guardian"} · ledger ${ev.ledger}`,
@@ -500,7 +499,7 @@ function eventToIncidentRow(
       key: `ev:${ev.txHash}:all_clr`,
       ledger: ev.ledger,
       tsMs,
-      tag: "ALL CLEAR",
+      tag: "All clear",
       tagClass: "tag-accent",
       title: "Admin unpaused after hold",
       subtitle: `ledger ${ev.ledger}`,
@@ -1196,7 +1195,7 @@ async function poll(config: DashboardConfig): Promise<void> {
         key: `chk:${latestLedger}`,
         ledger: latestLedger,
         tsMs: Date.now(),
-        tag: "CHECK",
+        tag: "Check",
         tagClass: okTripwiresCount === 4 ? "tag-muted" : "tag-warn",
         title:
           okTripwiresCount === 4
@@ -1413,12 +1412,6 @@ async function runStreamAction(
             endpoint === "/api/drill"
               ? "Guardian rejected the fake report, confirmed the 10x spike on-chain, and paused the Ward."
               : "Oracle restored to $1.00 and lockdown cleared on-chain.";
-          triggerStatusBurst(
-            el("stepper-title"),
-            endpoint === "/api/drill"
-              ? ["#E5484D", "#F5B82E", "#E8ECE9"]
-              : ["#22C55E", "#4ADE80", "#E8ECE9"]
-          );
           finish();
         }
       };
@@ -1574,23 +1567,21 @@ async function boot(): Promise<void> {
   });
 
   el("stepper-close").addEventListener("click", () => {
-    collapseAndHide(el("stepper-panel"));
+    fadeAndHide(el("stepper-panel"));
   });
 
-  // Subtle motion layer on /app: EVERY button is magnetic
+  // Calm motion: sticky header backdrop and one subtle row entrance
   initStickyNavMotion(".site-header");
-  attachMagneticButtons(".btn, .icon-btn, .ward-crumb-btn, .btn-link", 0.85);
-  attachMagneticButtons(".pager-btn", 0.6);
   if (!prefersReducedMotion()) {
     gsap.fromTo(
       ".tripwires-card .tw-row",
-      { y: 12, autoAlpha: 0 },
+      { y: 8, autoAlpha: 0 },
       {
         y: 0,
         autoAlpha: 1,
-        duration: 0.45,
-        stagger: 0.06,
-        ease: "power3.out",
+        duration: 0.32,
+        stagger: 0.04,
+        ease: EASE_OUT,
         clearProps: "transform",
       }
     );

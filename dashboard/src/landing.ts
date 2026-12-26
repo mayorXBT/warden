@@ -1,9 +1,6 @@
 import { rpc, scValToNative } from "@stellar/stellar-sdk";
 import {
-  attachCardTilt,
-  attachCountUp,
-  attachMagneticButtons,
-  attachScrollReveals,
+  EASE_OUT,
   gsap,
   initSlidingTabs,
   initStickyNavMotion,
@@ -329,7 +326,15 @@ async function loadLivePreviewFeed(): Promise<void> {
             : name === "all_clr"
             ? "term-accent"
             : "term-muted";
-        return `<div class="feed-row"><span class="term-ts">${ts}</span><span class="term-ts">L${ev.ledger}</span><span class="term-tag ${cls}">[${name.toUpperCase()}]</span><span class="term-msg">guard.${name}${tw}</span><a class="tx-link" href="${cfg.explorerUrl}/tx/${ev.txHash}" target="_blank" rel="noopener noreferrer">${ev.txHash.slice(0, 8)}</a></div>`;
+        const label =
+          name === "lockdown"
+            ? "Lockdown"
+            : name === "rejected"
+            ? "Rejected"
+            : name === "all_clr"
+            ? "All clear"
+            : name;
+        return `<div class="feed-row"><span class="term-ts">${ts}</span><span class="term-ts">L${ev.ledger}</span><span class="term-tag ${cls}">[${label}]</span><span class="term-msg">guard.${name}${tw}</span><a class="tx-link" href="${cfg.explorerUrl}/tx/${ev.txHash}" target="_blank" rel="noopener noreferrer">${ev.txHash.slice(0, 8)}</a></div>`;
       })
       .join("");
   } catch {
@@ -407,102 +412,38 @@ function boot(): void {
     }
   });
 
-  // Live animated ASCII canvases (hero, CTA, and all 4 How it works diagrams)
+  // Static ASCII canvases (hero, CTA, and the 4 How it works diagrams)
   const heroCanvas = document.getElementById("hero-ascii") as HTMLCanvasElement | null;
   const ctaCanvas = document.getElementById("cta-ascii") as HTMLCanvasElement | null;
   const tileCanvases = Array.from(document.querySelectorAll<HTMLCanvasElement>("[data-ascii-tile]"));
-  const visibleCanvases = new Set<HTMLCanvasElement>();
 
-  const renderFrame = (t: number, onlyVisible = true) => {
-    if (heroCanvas && (!onlyVisible || visibleCanvases.has(heroCanvas))) {
-      drawAsciiField(heroCanvas, 1, t);
-    }
-    if (ctaCanvas && (!onlyVisible || visibleCanvases.has(ctaCanvas))) {
-      drawAsciiField(ctaCanvas, 4, t);
-    }
+  const renderCanvases = () => {
+    if (heroCanvas) drawAsciiField(heroCanvas, 1, 0.8);
+    if (ctaCanvas) drawAsciiField(ctaCanvas, 4, 0.8);
     for (const c of tileCanvases) {
-      if (!onlyVisible || visibleCanvases.has(c)) {
-        drawTileAscii(c, c.dataset.asciiTile ?? "drain", t);
-      }
+      drawTileAscii(c, c.dataset.asciiTile ?? "drain", 1.2);
     }
   };
 
-  renderFrame(0, false);
+  renderCanvases();
+  window.addEventListener("resize", renderCanvases);
 
-  if (!prefersReducedMotion()) {
-    const allCanvases = [heroCanvas, ctaCanvas, ...tileCanvases].filter(
-      (c): c is HTMLCanvasElement => Boolean(c)
-    );
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const canvas = entry.target as HTMLCanvasElement;
-          if (entry.isIntersecting) visibleCanvases.add(canvas);
-          else visibleCanvases.delete(canvas);
-        }
-      },
-      { rootMargin: "80px" }
-    );
-    allCanvases.forEach((c) => {
-      visibleCanvases.add(c);
-      io.observe(c);
-    });
-
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = (now - start) / 1000;
-      renderFrame(t, true);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }
-  window.addEventListener("resize", () => renderFrame((performance.now()) / 1000, false));
-
-  // GSAP motion system: EVERY button is magnetic
+  // Calm motion: sticky header backdrop and one hero fade + rise
   initStickyNavMotion(".site-header");
-  attachMagneticButtons(".btn, .icon-btn, .btn-replay, .menu-toggle", 1);
-  attachMagneticButtons(".tab-btn", 0.55);
-  attachCardTilt(".tile, .spec-panel", 3.5);
-  attachCardTilt(".info-card", 2.5);
-  attachCountUp(".stat-big");
 
   if (!prefersReducedMotion()) {
-    const heroTl = gsap.timeline({ defaults: { ease: "power3.out" } });
-    heroTl
-      .fromTo(
-        ".hero-inner h1",
-        { y: 22, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.65, clearProps: "transform" }
-      )
-      .fromTo(
-        ".hero-sub",
-        { y: 16, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.55, clearProps: "transform" },
-        "-=0.42"
-      )
-      .fromTo(
-        ".hero-cta > *",
-        { y: 12, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.45, stagger: 0.08, clearProps: "transform" },
-        "-=0.35"
-      )
-      .fromTo(
-        ".hero .terminal",
-        { y: 24, autoAlpha: 0, scale: 0.985 },
-        { y: 0, autoAlpha: 1, scale: 1, duration: 0.68, clearProps: "transform" },
-        "-=0.35"
-      );
-
-    attachScrollReveals([
-      "#how .tile",
-      "#specs .spec-panel",
-      "#drills .table-panel",
-      "#builders .code-card",
-      "#builders .info-card",
-      "#protocols .info-card",
-      ".stage-frame",
-      ".callout-card",
-    ]);
+    gsap.fromTo(
+      ".hero-inner > *",
+      { y: 10, autoAlpha: 0 },
+      {
+        y: 0,
+        autoAlpha: 1,
+        duration: 0.36,
+        stagger: 0.05,
+        ease: EASE_OUT,
+        clearProps: "transform",
+      }
+    );
   }
 
   // Live calls stage preview

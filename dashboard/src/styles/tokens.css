@@ -109,15 +109,14 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--surface);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-secondary);
 }
 
@@ -128,8 +127,8 @@ button {
 }
 
 .status-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--text-muted);
   flex-shrink: 0;
@@ -137,25 +136,14 @@ button {
 
 .status-dot.accent {
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
 }
 
 .status-dot.danger {
   background: var(--danger);
-  box-shadow: 0 0 8px var(--danger);
 }
 
 .status-dot.warn {
   background: var(--warn);
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
-.pulse {
-  animation: pulse 2s ease-in-out infinite;
 }
 
 .btn {
@@ -163,17 +151,33 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: var(--radius-md);
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   text-decoration: none;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: opacity 140ms ease, border-color 140ms ease, background 140ms ease;
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
   white-space: nowrap;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:focus-visible,
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .btn-primary {
@@ -182,13 +186,14 @@ button {
 }
 
 .btn-primary:hover {
-  opacity: 0.9;
+  background: #ffffff;
 }
 
 .btn-ghost {
   background: var(--surface);
   color: var(--text);
   border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .btn-ghost:hover {
@@ -199,35 +204,35 @@ button {
 .btn-accent {
   background: var(--accent);
   color: var(--bg);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .btn-accent:hover {
-  opacity: 0.92;
+  background: #2bd469;
 }
 
 .btn-sm {
-  height: 34px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 16px;
   font-size: 13px;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   text-decoration: none;
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 17px;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  font-size: 16px;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .brand-logo-img {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--border-strong);
   display: block;
   object-fit: cover;
@@ -237,7 +242,7 @@ button {
 .brand-mark {
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--accent);
@@ -245,21 +250,20 @@ button {
   place-items: center;
   flex-shrink: 0;
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 5px;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
   font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   border: 1px solid transparent;
   white-space: nowrap;
 }
@@ -289,6 +293,5 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse { animation: none; }
   html { scroll-behavior: auto; }
 }
