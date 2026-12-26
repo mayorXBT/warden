@@ -133,7 +133,7 @@ Tests: `cargo test` · Builds: `npm --prefix watcher run build && npm --prefix d
 | Event | Ledger | Transaction |
 | --- | --- | --- |
 | Rejected fake oracle report (`guard.rejected`, tw#3) | 6382210 | [`4dd5c18e...ae2c`](https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c) |
-| Oracle 10x price spike (`$1 -> $10`) | 6382210 | [`a847c1ab...3073`](https://stellar.expert/explorer/testnet/tx/a847c1abde47f3cc5ed06330d119605cc8751aef44488070b2335891bc2e3073) |
+| Oracle 10x price spike (`$1 -> $10`) | 6382212 | [`a847c1ab...3073`](https://stellar.expert/explorer/testnet/tx/a847c1abde47f3cc5ed06330d119605cc8751aef44488070b2335891bc2e3073) |
 | Oracle lockdown (`guard.lockdown`, tw#3) | 6382214 | [`b6887907...3cbc`](https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc) |
 | All clear after oracle hold (`guard.all_clr`) | 6382225 | [`d2bc8549...7a29`](https://stellar.expert/explorer/testnet/tx/d2bc854963dd4071f321adedeba92dd52e90f5947d35be62cd9eb268732b7a29) |
 | Drain withdraw (`300 WUSDC`, 30%) | 6382227 | [`02452205...d20e`](https://stellar.expert/explorer/testnet/tx/02452205717c16ef2de5e327c86f11ae10c8fed4293550527e30340b9a59d20e) |
