@@ -412,6 +412,19 @@ body {
   background: var(--card);
 }
 
+.tg-connect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tg-connect-btn:hover {
+  color: var(--accent);
+  border-color: var(--ok-border);
+}
+
 .ward-custom-bar {
   display: flex;
   align-items: center;

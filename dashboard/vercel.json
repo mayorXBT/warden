@@ -18,6 +18,10 @@
     "api/keepalive.ts": {
       "maxDuration": 30,
       "includeFiles": "public/config.json"
+    },
+    "api/telegram-webhook.ts": {
+      "maxDuration": 15,
+      "includeFiles": "public/config.json"
     }
   },
   "crons": [

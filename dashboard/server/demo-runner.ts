@@ -13,6 +13,7 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import { notifyWardSubscribers } from "./telegram.js";
 
 export interface StepEvent {
   type: "step" | "complete" | "error";
@@ -413,6 +414,16 @@ export async function runOracleSpikeDrill(
       ledger: fakeTx.ledger,
       txHash: fakeTx.txHash,
     });
+    const alertJobs: Array<Promise<unknown>> = [
+      notifyWardSubscribers({
+        kind: "rejected",
+        wardId: env.wardId,
+        tripwireKind: "OracleDeviation",
+        ledger: fakeTx.ledger,
+        detail: `Guardian re-checked ${env.oracleAsset}/USD on-chain while flat, rejected fake report, and kept Ward open.`,
+        txHash: fakeTx.txHash,
+      }).catch(() => 0),
+    ];
 
     // Step 3: Push manipulated 10x price spike ($10.00)
     emit({
@@ -481,6 +492,16 @@ export async function runOracleSpikeDrill(
       ledger: reportTx.ledger,
       txHash: reportTx.txHash,
     });
+    alertJobs.push(
+      notifyWardSubscribers({
+        kind: "lockdown",
+        wardId: env.wardId,
+        tripwireKind: "OracleDeviation",
+        ledger: reportTx.ledger,
+        detail: `Guardian confirmed +900% ${env.oracleAsset}/USD oracle deviation on-chain and paused the Ward.`,
+        txHash: reportTx.txHash,
+      }).catch(() => 0)
+    );
 
     // Step 5: Confirm paused state + hold_until on-chain
     emit({
@@ -513,6 +534,7 @@ export async function runOracleSpikeDrill(
       holdUntil: Number(holdUntil),
     });
 
+    await Promise.allSettled(alertJobs);
     emit({ type: "complete" });
   } catch (err) {
     emit({
@@ -676,6 +698,14 @@ export async function runResetWard(
       ledger: clearTx.ledger,
       txHash: clearTx.txHash,
     });
+
+    await notifyWardSubscribers({
+      kind: "all_clear",
+      wardId: env.wardId,
+      ledger: clearTx.ledger,
+      detail: "Admin cleared the lockdown after hold expiry. Ward is armed again.",
+      txHash: clearTx.txHash,
+    }).catch(() => 0);
 
     emit({ type: "complete" });
   } catch (err) {

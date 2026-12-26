@@ -23,6 +23,7 @@ interface DashboardConfig {
   tokenContractId?: string;
   tokenSymbol?: string;
   deployLedger?: number;
+  telegramBotUsername?: string;
 }
 
 interface Tripwire {
@@ -156,6 +157,12 @@ function renderWardSelector(config: DashboardConfig): void {
     })
     .join("");
   select.value = currentVal;
+
+  const tgLink = document.getElementById("tg-alerts-link") as HTMLAnchorElement | null;
+  if (tgLink) {
+    const bot = config.telegramBotUsername || "WardenREbot";
+    tgLink.href = `https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(currentVal)}`;
+  }
 }
 
 function switchWard(wardId: string, config: DashboardConfig): void {
