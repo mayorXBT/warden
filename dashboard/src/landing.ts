@@ -1,4 +1,14 @@
 import { rpc, scValToNative } from "@stellar/stellar-sdk";
+import {
+  attachCardTilt,
+  attachCountUp,
+  attachMagneticButtons,
+  attachScrollReveals,
+  gsap,
+  initSlidingTabs,
+  initStickyNavMotion,
+  prefersReducedMotion,
+} from "./motion";
 
 interface TermStep {
   ts: string;
@@ -327,17 +337,29 @@ function boot(): void {
     replayBtn?.addEventListener("click", () => void typeTerminal(term));
   }
 
-  // Tabbed code snippet
+  // Tabbed code snippet with sliding pill indicator
   const codeEl = document.getElementById("builder-code");
   const statusEl = document.getElementById("code-status-text");
   const copyBtn = document.getElementById("copy-code-btn");
   const tabs = document.querySelectorAll<HTMLButtonElement>(".tab-btn");
+  const moveTabPill = initSlidingTabs(".tab-group", ".tab-btn");
   const setTab = (key: string) => {
     const item = CODE_TABS[key];
     if (!item || !codeEl || !statusEl) return;
     codeEl.textContent = item.code;
     statusEl.textContent = item.status;
-    tabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === key));
+    tabs.forEach((b) => {
+      const isActive = b.dataset.tab === key;
+      b.classList.toggle("active", isActive);
+      if (isActive) moveTabPill(b);
+    });
+    if (!prefersReducedMotion()) {
+      gsap.fromTo(
+        codeEl,
+        { autoAlpha: 0.35, y: 4 },
+        { autoAlpha: 1, y: 0, duration: 0.25, ease: "power2.out", clearProps: "transform" }
+      );
+    }
   };
   setTab("ward");
   tabs.forEach((btn) =>
@@ -367,6 +389,52 @@ function boot(): void {
   };
   drawAll();
   window.addEventListener("resize", () => drawAll());
+
+  // GSAP motion system
+  initStickyNavMotion(".site-header");
+  attachMagneticButtons(".btn-primary, .btn-accent");
+  attachCardTilt(".tile, .spec-panel", 3.5);
+  attachCardTilt(".info-card", 2.5);
+  attachCountUp(".stat-big");
+
+  if (!prefersReducedMotion()) {
+    const heroTl = gsap.timeline({ defaults: { ease: "power3.out" } });
+    heroTl
+      .fromTo(
+        ".hero-inner h1",
+        { y: 22, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 0.65, clearProps: "transform" }
+      )
+      .fromTo(
+        ".hero-sub",
+        { y: 16, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 0.55, clearProps: "transform" },
+        "-=0.42"
+      )
+      .fromTo(
+        ".hero-cta > *",
+        { y: 12, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 0.45, stagger: 0.08, clearProps: "transform" },
+        "-=0.35"
+      )
+      .fromTo(
+        ".hero .terminal",
+        { y: 24, autoAlpha: 0, scale: 0.985 },
+        { y: 0, autoAlpha: 1, scale: 1, duration: 0.68, clearProps: "transform" },
+        "-=0.35"
+      );
+
+    attachScrollReveals([
+      "#how .tile",
+      "#specs .spec-panel",
+      "#drills .table-panel",
+      "#builders .code-card",
+      "#builders .info-card",
+      "#protocols .info-card",
+      ".stage-frame",
+      ".callout-card",
+    ]);
+  }
 
   // Live calls stage preview
   void loadLivePreviewFeed();

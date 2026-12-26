@@ -10,6 +10,15 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import {
+  animateSheetEntrance,
+  attachMagneticButtons,
+  collapseAndHide,
+  gsap,
+  initStickyNavMotion,
+  prefersReducedMotion,
+  triggerStatusBurst,
+} from "./motion";
 
 interface DashboardConfig {
   network: string;
@@ -1298,6 +1307,7 @@ async function runStreamAction(
   const closeBtn = el("stepper-close");
   panel.hidden = false;
   closeBtn.hidden = true;
+  animateSheetEntrance(panel);
   el("stepper-title").textContent = title;
   el("stepper-sub").textContent = subtitle;
 
@@ -1403,6 +1413,12 @@ async function runStreamAction(
             endpoint === "/api/drill"
               ? "Guardian rejected the fake report, confirmed the 10x spike on-chain, and paused the Ward."
               : "Oracle restored to $1.00 and lockdown cleared on-chain.";
+          triggerStatusBurst(
+            el("stepper-title"),
+            endpoint === "/api/drill"
+              ? ["#E5484D", "#F5B82E", "#E8ECE9"]
+              : ["#22C55E", "#4ADE80", "#E8ECE9"]
+          );
           finish();
         }
       };
@@ -1511,6 +1527,7 @@ async function boot(): Promise<void> {
     menuBtn.setAttribute("aria-expanded", String(nextOpen));
     if (nextOpen) {
       customInput.value = activeWardId !== config.wardContractId ? activeWardId : "";
+      animateSheetEntrance(popover);
     }
   });
 
@@ -1557,8 +1574,26 @@ async function boot(): Promise<void> {
   });
 
   el("stepper-close").addEventListener("click", () => {
-    el("stepper-panel").hidden = true;
+    collapseAndHide(el("stepper-panel"));
   });
+
+  // Subtle motion layer on /app
+  initStickyNavMotion(".site-header");
+  attachMagneticButtons("#run-drill-btn");
+  if (!prefersReducedMotion()) {
+    gsap.fromTo(
+      ".tripwires-card .tw-row",
+      { y: 12, autoAlpha: 0 },
+      {
+        y: 0,
+        autoAlpha: 1,
+        duration: 0.45,
+        stagger: 0.06,
+        ease: "power3.out",
+        clearProps: "transform",
+      }
+    );
+  }
 
   el("page-prev").addEventListener("click", () => {
     windowPageOffset += 1;

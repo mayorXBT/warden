@@ -4,9 +4,15 @@
   top: 0;
   z-index: 40;
   border-bottom: 1px solid var(--border-subtle);
-  background: rgba(5, 5, 5, 0.82);
+  background: rgba(11, 13, 12, 0.72);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition: background 220ms ease, border-color 220ms ease;
+}
+
+.site-header.is-scrolled {
+  background: rgba(11, 13, 12, 0.94);
+  border-bottom-color: var(--border-strong);
 }
 
 .header-inner {
@@ -686,26 +692,38 @@
 }
 
 .tab-group {
+  position: relative;
   display: flex;
   gap: 4px;
   height: 100%;
 }
 
+.sliding-tab-pill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+}
+
 .tab-btn {
+  position: relative;
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
   color: var(--text-muted);
   font-family: var(--mono);
   font-size: 12px;
   padding: 0 10px;
   cursor: pointer;
   height: 100%;
+  transition: color 180ms ease;
 }
 
 .tab-btn.active {
   color: var(--text);
-  border-bottom-color: var(--accent);
 }
 
 .code-pre {
