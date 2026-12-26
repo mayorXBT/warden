@@ -232,9 +232,27 @@ const ALERT_TITLES: Record<WardAlertInput["kind"], string> = {
   all_clear: "Warden All Clear",
 };
 
+async function kvMarkSeen(kv: CfKvEnv, key: string): Promise<void> {
+  const url = `https://api.cloudflare.com/client/v4/accounts/${kv.accountId}/storage/kv/namespaces/${kv.namespaceId}/values/${encodeURIComponent(key)}?expiration_ttl=86400`;
+  await fetch(url, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${kv.apiToken}`,
+      "Content-Type": "text/plain",
+    },
+    body: "1",
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
+}
+
 export async function notifyWardSubscribers(alert: WardAlertInput): Promise<number> {
   const token = getBotToken();
   if (!token) return 0;
+
+  const kv = getCfKvEnv();
+  if (kv && alert.txHash) {
+    await kvMarkSeen(kv, `seen:${alert.txHash}:${alert.kind}`);
+  }
 
   const subscribers = await getWardSubscribers(alert.wardId);
   if (subscribers.length === 0) return 0;

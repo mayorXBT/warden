@@ -1,0 +1,16 @@
+name = "warden-alert-cron"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "WARDEN_KV"
+id = "a8a047f1068f438d8e81ecf547ef0ca7"
+
+[vars]
+GUARDIAN_CONTRACT_ID = "CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B"
+STELLAR_RPC_URL = "https://soroban-testnet.stellar.org"
+STELLAR_EXPLORER_URL = "https://stellar.expert/explorer/testnet"
+WARDEN_DASHBOARD_URL = "https://warden.cefo.dev"

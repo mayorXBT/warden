@@ -217,6 +217,14 @@ To track your Ward live in the browser without self-hosting, open the hosted sta
 https://warden.cefo.dev/app/?ward=<YOUR_WARD_CONTRACT_ID>
 ```
 
+To receive automatic Telegram alerts for your Ward with zero bot setup, click **Alerts** on your Ward's status page or message [@WardenREbot](https://t.me/WardenREbot) on Telegram:
+
+```text
+/watch <YOUR_WARD_CONTRACT_ID>
+```
+
+A background worker scans guardian events every minute and notifies every subscriber of your Ward when a lockdown fires, a fake report is rejected, or the admin sends all clear. You can also check live on-chain status anytime with `/status`.
+
 **Current MVP limit:** `guardian.report()` currently checks an owner-managed allowlist (`is_watcher_allowed`). Before a new watcher address can submit reports, the guardian owner must allowlist it:
 
 ```bash
