@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Warden Docs: Protect your Soroban protocol</title>
+    <title>Introduction | Warden Docs</title>
     <meta
       name="description"
-      content="Documentation for integrating Stellar Soroban contracts with Warden: Ward interface, guardian registration, tripwires, watchers, and all clear."
+      content="Technical documentation for Warden: re-checked on-chain circuit-breaker lockdowns for Stellar Soroban protocols."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,386 +20,540 @@
     <link rel="stylesheet" href="/src/styles/docs.css" />
   </head>
   <body>
-    <header class="site-header">
-      <div class="container header-inner">
-        <a href="/" class="brand-link" aria-label="Warden home">
-          <img
-            src="/warden-logo.png"
-            alt=""
-            class="brand-logo-img"
-            width="28"
-            height="28"
-          />
+    <!-- Mobile Top Bar -->
+    <div class="docs-mobile-bar">
+      <div class="docs-mobile-left">
+        <button class="docs-mobile-toggle" id="docs-mobile-toggle" type="button" aria-label="Toggle documentation menu" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        <a class="sidebar-brand" href="/">
+          <img src="/warden-logo.png" alt="" width="22" height="22" />
           <span>Warden</span>
         </a>
-        <div class="header-actions">
-          <a class="btn btn-primary btn-sm" href="/app/">Open app</a>
-          <a
-            class="icon-btn"
-            href="https://github.com/mayorXBT/warden"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="View Warden on GitHub"
-            title="View on GitHub"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-            </svg>
+        <span class="docs-badge">Docs</span>
+      </div>
+      <a class="sidebar-app-link" href="/app/">App &#8599;</a>
+    </div>
+
+    <div class="docs-shell">
+      <!-- Left Sidebar -->
+      <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation">
+        <div class="sidebar-head">
+          <div style="display:flex;align-items:center;gap:8px">
+            <a class="sidebar-brand" href="/">
+              <img src="/warden-logo.png" alt="" width="22" height="22" />
+              <span>Warden</span>
+            </a>
+            <a class="docs-badge" href="/docs/">Docs</a>
+          </div>
+          <a class="sidebar-app-link" href="/app/">App &#8599;</a>
+        </div>
+
+        <div class="sidebar-search-wrap">
+          <button class="sidebar-search-btn" id="docs-search-btn" type="button">
+            <span class="sidebar-search-left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <span>Search docs...</span>
+            </span>
+            <kbd class="search-kbd">&#8984;K</kbd>
+          </button>
+        </div>
+
+        <nav class="sidebar-nav">
+          <div class="nav-group">
+            <button class="nav-group-btn" type="button">
+              <span>Overview</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-group-list">
+              <a class="nav-item active" href="#introduction">Introduction</a>
+              <a class="nav-item" href="#why-rechecking">Why On-Chain Re-Checking</a>
+              <a class="nav-item" href="#tripwires">Four Tripwire Rules</a>
+            </div>
+          </div>
+
+          <div class="nav-group">
+            <button class="nav-group-btn" type="button">
+              <span>Integration</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-group-list">
+              <a class="nav-item" href="#step-1-ward">1. Make a Contract a Ward</a>
+              <a class="nav-item" href="#step-2-register">2. Register &amp; Add Tripwires</a>
+              <a class="nav-item" href="#step-3-watcher">3. Run a Watcher</a>
+              <a class="nav-item" href="#step-4-all-clear">4. Hold &amp; All Clear</a>
+            </div>
+          </div>
+
+          <div class="nav-group">
+            <button class="nav-group-btn" type="button">
+              <span>Monitoring</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-group-list">
+              <a class="nav-item" href="#multi-ward-alerts">Multi-Ward &amp; Telegram Alerts</a>
+              <a class="nav-item" href="#events">On-Chain Events</a>
+            </div>
+          </div>
+
+          <div class="nav-group">
+            <button class="nav-group-btn" type="button">
+              <span>Developers &amp; Security</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="nav-group-list">
+              <a class="nav-item" href="#contracts">Testnet Contracts &amp; Drills</a>
+              <a class="nav-item" href="#terminology">Terminology</a>
+              <a class="nav-item" href="#limits">What's Mocked &amp; Roadmap</a>
+            </div>
+          </div>
+        </nav>
+
+        <div class="sidebar-footer">
+          <a class="sidebar-cta" href="/app/">
+            <span>Open App</span>
+            <span>&#8594;</span>
+          </a>
+          <a class="sidebar-sublink" href="/Warden-Whitepaper.pdf" target="_blank" rel="noopener noreferrer">
+            <span>Whitepaper (PDF)</span>
+            <span>&#8599;</span>
+          </a>
+          <a class="sidebar-sublink" href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">
+            <span>GitHub Repo</span>
+            <span>&#8599;</span>
           </a>
         </div>
-      </div>
-    </header>
-
-    <div class="container docs-layout">
-      <aside class="docs-sidebar" aria-label="Documentation sections">
-        <nav class="docs-nav">
-          <div class="docs-nav-group">Guide</div>
-          <a href="#overview">Overview</a>
-          <a href="#step-1">1. Make a Ward</a>
-          <a href="#step-2">2. Register &amp; tripwires</a>
-          <a href="#step-3">3. Run a watcher</a>
-          <a href="#step-4">4. Hold &amp; all clear</a>
-
-          <div class="docs-nav-group">Reference</div>
-          <a href="#terminology">Terminology</a>
-          <a href="#contracts">Testnet contracts</a>
-          <a href="#faq">FAQ</a>
-          <a href="#roadmap">Roadmap</a>
-        </nav>
       </aside>
 
-      <main class="docs-content">
-        <section id="overview">
-          <h1>Warden Documentation</h1>
-          <p class="lead">
-            Protect any Stellar Soroban protocol with automated, on-chain re-checked
-            circuit-breaker lockdowns.
-          </p>
-          <div class="callout">
-            <strong>Core guarantee:</strong> Every watcher report is re-checked on-chain
-            by the guardian contract before a lockdown fires. A buggy or malicious watcher
-            can never freeze a protocol on its own.
-          </div>
-        </section>
+      <!-- Main Article -->
+      <main class="docs-main">
+        <article class="docs-article">
+          <nav class="breadcrumb" aria-label="Breadcrumb">
+            <span>Docs</span>
+            <span>&#8250;</span>
+            <span>Overview</span>
+            <span>&#8250;</span>
+            <span class="current">Introduction</span>
+          </nav>
 
-        <section id="step-1">
-          <h2>1. Make your contract a Ward</h2>
-          <p>
-            The guardian calls your contract through the <code>WardInterface</code>
-            defined in <code>contracts/guardian/src/lib.rs</code>:
-          </p>
-          <pre class="code-block"><code>pub trait WardInterface {
-    fn tvl(env: Env) -&gt; i128;
-    fn outflow_in_window(env: Env, window_ledgers: u32) -&gt; i128;
-    fn admin(env: Env) -&gt; Address;
-    fn is_paused(env: Env) -&gt; bool;
+          <header class="article-header">
+            <h1>Warden Documentation</h1>
+            <p class="article-lead">
+              Automated, re-checked circuit-breaker lockdowns for Stellar Soroban contracts.
+              Connect your Ward in four steps, verify every rule on-chain, and receive live Telegram alerts.
+            </p>
+          </header>
+
+          <div class="callout">
+            <div class="callout-head">
+              <span class="callout-tag">CORE RULE</span>
+              <span>No unchecked pause button</span>
+            </div>
+            <p>
+              Every watcher report is re-checked on-chain by the guardian before a lockdown fires.
+              A buggy or malicious watcher can never freeze a healthy Ward on its own.
+            </p>
+          </div>
+
+          <section class="doc-section">
+            <h2 id="introduction"><a href="#introduction">Introduction</a></h2>
+            <p>
+              On February 22, 2026, the YieldBlox DAO lending pool on Blend V2 lost approximately $10.2M in an oracle manipulation drain before manual multisig response could land
+              (<a href="https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026" target="_blank" rel="noopener noreferrer">Halborn</a>,
+              <a href="https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain" target="_blank" rel="noopener noreferrer">BlockSec</a>).
+              Warden closes that gap for Stellar Soroban protocols by pairing fast off-chain watchers with strict on-chain verification inside a Soroban guardian contract.
+            </p>
+            <p>
+              For formal invariants, mathematical predicates, and trust boundaries, download the
+              <a href="/Warden-Whitepaper.pdf" target="_blank" rel="noopener noreferrer">Warden Whitepaper (PDF)</a>.
+              To see Warden stop a live 10x oracle spike on Stellar Testnet, open the
+              <a href="/app/">live app</a>.
+            </p>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="why-rechecking"><a href="#why-rechecking">Why On-Chain Re-Checking</a></h2>
+            <p>
+              Traditional monitoring forces a choice between slow human multisigs and risky bot-held pause keys.
+              Warden separates <strong>detection</strong> from <strong>authority</strong>:
+            </p>
+            <ul>
+              <li><strong>Watchers</strong> poll Soroban RPC every ledger (~5 seconds) and pay the fee to call <code>guardian.report(watcher, ward, tripwire_id)</code>. They pass zero numeric claims.</li>
+              <li><strong>The guardian</strong> re-reads the Ward's live TVL, rolling outflow, admin address, and SEP-40 oracle prices directly inside the same transaction.</li>
+              <li><strong>Fake reports fail safely</strong>: the guardian emits <code>guard.rejected</code>, returns <code>Rejected</code>, and leaves the Ward open.</li>
+              <li><strong>Valid trips freeze immediately</strong>: the guardian calls <code>ward.pause(guardian, hold_until)</code>, enforces the hold cooldown, and blocks duplicate reports.</li>
+            </ul>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="tripwires"><a href="#tripwires">Four Tripwire Rules</a></h2>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Kind</th>
+                      <th>ID</th>
+                      <th>Condition Re-Checked On-Chain</th>
+                      <th>Example Rule</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>VaultDrain</code></td>
+                      <td><code>1</code></td>
+                      <td><code>outflow * 10_000 &gt; (tvl + outflow) * threshold_bps</code></td>
+                      <td>&gt;20% outflow in 10 ledgers (~50s)</td>
+                    </tr>
+                    <tr>
+                      <td><code>AdminChange</code></td>
+                      <td><code>2</code></td>
+                      <td><code>ward.admin() != registered_admin</code></td>
+                      <td>Any unapproved admin rotation</td>
+                    </tr>
+                    <tr>
+                      <td><code>OracleDeviation</code></td>
+                      <td><code>3</code></td>
+                      <td><code>|latest - p| * 10_000 &gt; p * threshold_bps</code> (SEP-40)</td>
+                      <td>&gt;20% move in 10 ledgers (~50s)</td>
+                    </tr>
+                    <tr>
+                      <td><code>OracleStale</code></td>
+                      <td><code>4</code></td>
+                      <td><code>now - lastprice.timestamp &gt; window_ledgers * 5</code></td>
+                      <td>Price older than 12 ledgers (~60s)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="step-1-ward"><a href="#step-1-ward">1. Make a Contract a Ward</a></h2>
+            <p>
+              Implement the minimal <code>WardInterface</code> defined in <code>contracts/guardian/src/lib.rs</code>.
+              Only the configured guardian contract may call <code>pause</code>; only your Ward admin may call <code>unpause</code>, and only after <code>hold_until</code>.
+            </p>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">contracts/guardian/src/lib.rs</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">rust</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>pub trait WardInterface {
+    fn tvl(env: Env) -> i128;
+    fn outflow_in_window(env: Env, window_ledgers: u32) -> i128;
+    fn admin(env: Env) -> Address;
+    fn is_paused(env: Env) -> bool;
     fn pause(env: Env, caller: Address, hold_until: u32);
     fn unpause(env: Env, caller: Address);
 }</code></pre>
-          <p>
-            Every Ward must implement <code>pause</code>, <code>unpause</code>,
-            <code>is_paused</code>, and <code>admin</code>. If you register a
-            <code>VaultDrain</code> tripwire, also expose <code>tvl</code> and
-            <code>outflow_in_window</code>.
-          </p>
-          <p>Minimal pause hook from <code>contracts/ward/src/lib.rs</code>:</p>
-          <pre class="code-block"><code>pub fn pause(env: Env, caller: Address, hold_until: u32) -&gt; Result&lt;(), WardError&gt; {
-    caller.require_auth();
-    let guardian: Address = env
-        .storage()
-        .instance()
-        .get(&amp;DataKey::Guardian)
-        .ok_or(WardError::NotInitialized)?;
-    if caller != guardian {
-        return Err(WardError::NotGuardian);
-    }
-    let ledger = env.ledger().sequence();
-    let effective_hold = if hold_until &gt; ledger { hold_until } else { ledger };
-    env.storage().instance().set(&amp;DataKey::Paused, &amp;true);
-    env.storage().instance().set(&amp;DataKey::HoldUntil, &amp;effective_hold);
-    Ok(())
-}
-
-pub fn unpause(env: Env, caller: Address) -&gt; Result&lt;(), WardError&gt; {
-    caller.require_auth();
-    let admin: Address = env
-        .storage()
-        .instance()
-        .get(&amp;DataKey::Admin)
-        .ok_or(WardError::NotInitialized)?;
-    if caller != admin {
-        return Err(WardError::NotAdmin);
-    }
-    let hold_until: u32 = env.storage().instance().get(&amp;DataKey::HoldUntil).unwrap_or(0);
-    if env.ledger().sequence() &lt; hold_until {
-        return Err(WardError::HoldActive);
-    }
-    env.storage().instance().set(&amp;DataKey::Paused, &amp;false);
-    env.storage().instance().set(&amp;DataKey::HoldUntil, &amp;0u32);
-    Ok(())
+            </div>
+            <p>
+              Guard every sensitive entrypoint (such as <code>withdraw</code>, <code>deposit</code>, <code>borrow</code>, or <code>swap</code>) at the top of the function:
+            </p>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">contracts/ward/src/lib.rs</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">rust</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>if Self::is_paused(env.clone()) {
+    return Err(WardError::Paused);
 }</code></pre>
-          <p>
-            Guard withdrawals, borrows, or deposits with <code>if Self::is_paused(env.clone()) { return Err(WardError::Paused); }</code>.
-          </p>
-        </section>
+            </div>
+          </section>
 
-        <section id="step-2">
-          <h2>2. Register with the guardian</h2>
-          <p>
-            Register your Ward contract as its admin, then add the tripwires you want.
-            Thresholds use basis points (<code>2000</code> = <code>20%</code>) and windows
-            use ledgers (<code>1</code> ledger is about <code>5</code> seconds).
-          </p>
-          <pre class="code-block"><code># Register your Ward
-stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- register_ward \
-  --ward "${WARD_ID}" \
-  --admin "${ADMIN_PUBLIC}"</code></pre>
+          <section class="doc-section">
+            <h2 id="step-2-register"><a href="#step-2-register">2. Register &amp; Add Tripwires</a></h2>
+            <p>
+              Register your Ward on the testnet guardian (<code>CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B</code>) or your own guardian deployment:
+            </p>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">Register Ward + VaultDrain + OracleDeviation</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">bash</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>stellar contract invoke \
+  --id "${GUARDIAN_ID}" --source-account "${ADMIN_SECRET}" --network testnet \
+  -- register_ward --ward "${WARD_ID}" --admin "${ADMIN_PUBLIC}"
 
-          <h3>VaultDrain (kind 1)</h3>
-          <pre class="code-block"><code># &gt;20% outflow within 10 ledgers (~50s), 10-ledger hold
 stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- add_tripwire \
-  --ward "${WARD_ID}" \
-  --id 1 --kind 1 \
-  --threshold_bps 2000 --window_ledgers 10 --hold_ledgers 10</code></pre>
-
-          <h3>AdminChange (kind 2)</h3>
-          <pre class="code-block"><code># Fires if ward.admin() differs from registered admin
-stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- add_tripwire \
-  --ward "${WARD_ID}" \
-  --id 2 --kind 2 \
-  --threshold_bps 0 --window_ledgers 0 --hold_ledgers 10</code></pre>
-
-          <h3>OracleDeviation (kind 3) &amp; OracleStale (kind 4)</h3>
-          <pre class="code-block"><code># OracleDeviation: &gt;20% price move in 10 ledgers (~50s)
-stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- add_oracle_tripwire \
-  --ward "${WARD_ID}" \
-  --id 3 --kind 3 \
-  --oracle "${ORACLE_ID}" --asset_symbol USTRY \
+  --id "${GUARDIAN_ID}" --source-account "${ADMIN_SECRET}" --network testnet \
+  -- add_tripwire --ward "${WARD_ID}" --id 1 --kind 1 \
   --threshold_bps 2000 --window_ledgers 10 --hold_ledgers 10
 
-# OracleStale: latest price older than 12 ledgers (~60s)
 stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- add_oracle_tripwire \
-  --ward "${WARD_ID}" \
-  --id 4 --kind 4 \
+  --id "${GUARDIAN_ID}" --source-account "${ADMIN_SECRET}" --network testnet \
+  -- add_oracle_tripwire --ward "${WARD_ID}" --id 3 --kind 3 \
   --oracle "${ORACLE_ID}" --asset_symbol USTRY \
-  --threshold_bps 0 --window_ledgers 12 --hold_ledgers 10</code></pre>
-        </section>
+  --threshold_bps 2000 --window_ledgers 10 --hold_ledgers 10</code></pre>
+            </div>
+          </section>
 
-        <section id="step-3">
-          <h2>3. Run a watcher</h2>
-          <p>
-            Anyone can run a watcher safely because the guardian re-checks every report
-            on-chain. The watcher calls <code>guardian.list_wards()</code> every ledger and
-            discovers registered Wards automatically.
-          </p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Env variable</th>
-                  <th>Required</th>
-                  <th>Purpose</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><code>GUARDIAN_CONTRACT_ID</code></td>
-                  <td>Yes</td>
-                  <td>Guardian contract address</td>
-                </tr>
-                <tr>
-                  <td><code>WATCHER_SECRET</code></td>
-                  <td>Yes</td>
-                  <td>56-char Stellar secret key signing <code>report()</code></td>
-                </tr>
-                <tr>
-                  <td><code>STELLAR_RPC_URL</code></td>
-                  <td>No</td>
-                  <td>Defaults to <code>https://soroban-testnet.stellar.org</code></td>
-                </tr>
-                <tr>
-                  <td><code>WATCHER_POLL_MS</code></td>
-                  <td>No</td>
-                  <td>Poll interval in ms (default <code>3000</code>)</td>
-                </tr>
-                <tr>
-                  <td><code>DISCORD_WEBHOOK_URL</code></td>
-                  <td>No</td>
-                  <td>Discord webhook for lockdown, rejected, and all-clear alerts</td>
-                </tr>
-                <tr>
-                  <td><code>SLACK_WEBHOOK_URL</code></td>
-                  <td>No</td>
-                  <td>Slack incoming webhook for alerts</td>
-                </tr>
-                <tr>
-                  <td><code>TELEGRAM_BOT_TOKEN</code> + <code>TELEGRAM_CHAT_ID</code></td>
-                  <td>No</td>
-                  <td>Telegram Bot API alerts</td>
-                </tr>
-                <tr>
-                  <td><code>ALERT_WEBHOOK_URL</code></td>
-                  <td>No</td>
-                  <td>Generic JSON webhook (PagerDuty, Opsgenie, n8n, custom)</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <pre class="code-block"><code>npm --prefix watcher install
+          <section class="doc-section">
+            <h2 id="step-3-watcher"><a href="#step-3-watcher">3. Run a Watcher</a></h2>
+            <p>
+              The TypeScript watcher discovers every Ward automatically via <code>guardian.list_wards()</code> and checks every enabled tripwire every ledger.
+            </p>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Required</th>
+                      <th>Purpose</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>GUARDIAN_CONTRACT_ID</code></td><td>Yes</td><td>Guardian contract address</td></tr>
+                    <tr><td><code>WATCHER_SECRET</code></td><td>Yes</td><td>56-char secret key signing <code>report()</code></td></tr>
+                    <tr><td><code>STELLAR_RPC_URL</code></td><td>No</td><td>Defaults to <code>https://soroban-testnet.stellar.org</code></td></tr>
+                    <tr><td><code>WATCHER_POLL_MS</code></td><td>No</td><td>Poll interval in ms (default <code>3000</code>)</td></tr>
+                    <tr><td><code>DISCORD_WEBHOOK_URL</code></td><td>No</td><td>Discord webhook alerts</td></tr>
+                    <tr><td><code>SLACK_WEBHOOK_URL</code></td><td>No</td><td>Slack incoming webhook alerts</td></tr>
+                    <tr><td><code>TELEGRAM_BOT_TOKEN</code> + <code>TELEGRAM_CHAT_ID</code></td><td>No</td><td>Direct Telegram Bot API alerts</td></tr>
+                    <tr><td><code>ALERT_WEBHOOK_URL</code></td><td>No</td><td>Generic JSON webhook endpoint</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">Start watcher &amp; test alerts</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">bash</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>npm --prefix watcher install
 npm --prefix watcher run watch
-# verify your alert webhooks without waiting for a real trip:
+# Verify webhook delivery without waiting for a real trip:
 npm --prefix watcher run test-alert</code></pre>
-          <p>
-            Track your Ward live without self-hosting by selecting it from the Ward dropdown
-            on <a href="/app/">/app</a> or opening
-            <code>/app/?ward=&lt;YOUR_WARD_CONTRACT_ID&gt;</code>. Click <strong>Alerts</strong>
-            (or send <code>/watch &lt;YOUR_WARD_CONTRACT_ID&gt;</code> to
-            <a href="https://t.me/WardenREbot" target="_blank" rel="noopener noreferrer">@WardenREbot</a>)
-            for automatic Telegram notifications with zero bot setup.
-          </p>
-          <p class="note">
-            <strong>MVP note:</strong> In the current version, the guardian owner must
-            allowlist each watcher address via <code>add_watcher --watcher &lt;PUBLIC&gt;</code>.
-            Permissionless watcher staking and slashing is on the roadmap.
-          </p>
-        </section>
-
-        <section id="step-4">
-          <h2>4. Hold and all clear</h2>
-          <p>
-            When a lockdown fires, the guardian sets <code>hold_until = ledger + hold_ledgers</code>.
-            While the hold runs, duplicate reports are ignored (<code>guard.dup_ign</code>) and
-            <code>all_clear</code> fails with <code>HoldActive</code>. Once the hold expires,
-            only the Ward admin can reopen the contract:
-          </p>
-          <pre class="code-block"><code>stellar contract invoke \
-  --id "${GUARDIAN_ID}" \
-  --source-account "${ADMIN_SECRET}" \
-  --network testnet \
-  -- all_clear \
-  --ward "${WARD_ID}"</code></pre>
-        </section>
-
-        <section id="terminology">
-          <h2>Terminology</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Term</th>
-                  <th>Meaning</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td><strong>Warden</strong></td><td>The product (contracts, watcher, drills, live demo)</td></tr>
-                <tr><td><strong>Ward</strong></td><td>A protected protocol or contract</td></tr>
-                <tr><td><strong>tripwire</strong></td><td>A rule registered for a Ward (<code>VaultDrain</code>, <code>AdminChange</code>, <code>OracleDeviation</code>, <code>OracleStale</code>)</td></tr>
-                <tr><td><strong>watchers</strong></td><td>Off-chain services checking tripwires every ledger</td></tr>
-                <tr><td><strong>guardian</strong></td><td>Soroban contract that re-checks a trip on-chain and fires lockdown</td></tr>
-                <tr><td><strong>lockdown</strong></td><td>The pause fired by the guardian on the Ward</td></tr>
-                <tr><td><strong>hold</strong></td><td>Cooldown in ledgers blocking unpause and ignoring duplicates</td></tr>
-                <tr><td><strong>all clear</strong></td><td>Ward admin unpausing after the hold ends</td></tr>
-                <tr><td><strong>calls</strong></td><td>Live log of checks, rejections, lockdowns, and all clears</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section id="contracts">
-          <h2>Testnet contracts</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Contract</th>
-                  <th>Testnet address</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Guardian</td>
-                  <td><a class="ext-link mono" href="https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B" target="_blank" rel="noopener noreferrer">CAX2PQ...EQ6B &nearr;</a></td>
-                </tr>
-                <tr>
-                  <td>Demo Ward (WUSDC vault)</td>
-                  <td><a class="ext-link mono" href="https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH" target="_blank" rel="noopener noreferrer">CCUQE4...ALMH &nearr;</a></td>
-                </tr>
-                <tr>
-                  <td>SEP-40 Oracle (USTRY/USD)</td>
-                  <td><a class="ext-link mono" href="https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L" target="_blank" rel="noopener noreferrer">CDN5IF...IM6L &nearr;</a></td>
-                </tr>
-                <tr>
-                  <td>WUSDC SAC</td>
-                  <td><a class="ext-link mono" href="https://stellar.expert/explorer/testnet/contract/CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS" target="_blank" rel="noopener noreferrer">CBT6XS...6OCS &nearr;</a></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section id="faq">
-          <h2>FAQ</h2>
-          <div class="faq-list">
-            <div class="faq-item">
-              <h3>Can a watcher freeze my protocol by mistake?</h3>
-              <p>No. The guardian ignores watcher numbers and re-checks your Ward or SEP-40 oracle directly on-chain. False claims emit <code>guard.rejected</code> and leave the Ward open.</p>
             </div>
-            <div class="faq-item">
-              <h3>Who can unpause?</h3>
-              <p>Only the registered Ward admin, and only after the hold expires.</p>
-            </div>
-            <div class="faq-item">
-              <h3>What does it cost?</h3>
-              <p>Standard Soroban network fees only. Polling uses free RPC simulation; gas is paid only for registration, tripwire setup, <code>report()</code>, and <code>all_clear()</code>.</p>
-            </div>
-            <div class="faq-item">
-              <h3>Does it work with Reflector or any SEP-40 oracle?</h3>
-              <p>Yes, for any SEP-40 oracle implementing <code>lastprice</code>, <code>prices</code>, <code>decimals</code>, and <code>resolution</code>. Currently <code>add_oracle_tripwire</code> queries <code>Asset::Other(Symbol)</code>; <code>Asset::Stellar(Address)</code> support is on the roadmap.</p>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <section id="roadmap">
-          <h2>Roadmap</h2>
-          <ul class="plain-list">
-            <li>Permissionless watcher staking and slashing (replacing the current <code>add_watcher</code> allowlist).</li>
-            <li><code>Asset::Stellar(Address)</code> oracle tripwire support alongside <code>Asset::Other(Symbol)</code>.</li>
-            <li>Tripwire update/toggle and admin rotation helpers on the guardian.</li>
-            <li>Reusable <code>warden-ward</code> Rust crate and Stellar Mainnet deployment.</li>
-          </ul>
-        </section>
+          <section class="doc-section">
+            <h2 id="step-4-all-clear"><a href="#step-4-all-clear">4. Hold &amp; All Clear</a></h2>
+            <p>
+              When a lockdown fires, <code>hold_until = current_ledger + hold_ledgers</code>. While the hold runs,
+              duplicate reports are ignored (<code>guard.dup_ign</code>) and <code>all_clear</code> reverts with <code>HoldActive</code>.
+              Once the hold expires, the Ward admin reopens the contract:
+            </p>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">Reopen Ward after hold expiry</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">bash</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>stellar contract invoke \
+  --id "${GUARDIAN_ID}" --source-account "${ADMIN_SECRET}" --network testnet \
+  -- all_clear --ward "${WARD_ID}"</code></pre>
+            </div>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="multi-ward-alerts"><a href="#multi-ward-alerts">Multi-Ward &amp; Telegram Alerts</a></h2>
+            <p>
+              Founders do not need to self-host a dashboard or configure their own Telegram bot.
+              Any Ward registered on the guardian automatically appears in the header dropdown on
+              <a href="/app/">warden.cefo.dev/app</a> and can be linked directly with <code>/app/?ward=&lt;WARD_ID&gt;</code>.
+            </p>
+            <p>
+              To get instant Telegram notifications for your Ward via
+              <a href="https://t.me/WardenREbot" target="_blank" rel="noopener noreferrer">@WardenREbot</a>,
+              click the Telegram icon in the <code>/app</code> header or send:
+            </p>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">@WardenREbot commands</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">text</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>/start                 Subscribe to the WUSDC Demo Ward
+/watch &lt;WARD_ID&gt;       Subscribe to any registered Ward contract ID
+/status                Check live on-chain status of your Wards
+/unwatch [WARD_ID]     Unsubscribe from one or all Wards</code></pre>
+            </div>
+            <p>
+              Subscriptions are stored in Cloudflare Workers KV. A 1-minute Cloudflare Worker cron
+              (<code>worker/src/index.js</code>) scans guardian events across every registered Ward
+              and delivers deduplicated alerts for <code>lockdown</code>, <code>rejected</code>, and <code>all_clear</code>.
+            </p>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="events"><a href="#events">On-Chain Events</a></h2>
+            <div class="code-card">
+              <div class="code-card-head">
+                <span class="code-card-label">Guardian canonical event stream</span>
+                <div class="code-card-actions">
+                  <span class="code-lang">events</span>
+                  <button class="code-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+              <pre><code>guard.ward_reg   (ward)               Ward registered with initial admin
+guard.tw_added   (ward, tripwire_id)  Tripwire armed on-chain
+guard.rejected   (ward, tripwire_id)  Watcher claim failed on-chain re-check
+guard.lockdown   (ward, tripwire_id)  Predicate confirmed; Ward paused + hold set
+guard.dup_ign    (ward, tripwire_id)  Duplicate report ignored during active hold
+guard.all_clr    (ward)               Admin cleared lockdown after hold expired</code></pre>
+            </div>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="contracts"><a href="#contracts">Testnet Contracts &amp; Drills</a></h2>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Component</th>
+                      <th>Stellar Testnet Contract ID (Protocol 30)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Guardian</td>
+                      <td><a href="https://stellar.expert/explorer/testnet/contract/CAX2PQGS7FHYX3AGLWWZBE66SC5SBZHLMWP3PGDOBSV72UMQSLQ3EQ6B" target="_blank" rel="noopener noreferrer"><code>CAX2PQ...EQ6B</code></a></td>
+                    </tr>
+                    <tr>
+                      <td>Demo Ward (<code>WUSDC</code>)</td>
+                      <td><a href="https://stellar.expert/explorer/testnet/contract/CCUQE4AQAWOJCIEDKO2UM45E74OPCV22RBCK27QD444JTIGH6AO3ALMH" target="_blank" rel="noopener noreferrer"><code>CCUQE4...ALMH</code></a></td>
+                    </tr>
+                    <tr>
+                      <td>SEP-40 Oracle (<code>USTRY/USD</code>)</td>
+                      <td><a href="https://stellar.expert/explorer/testnet/contract/CDN5IFTS2JTGE2WLPXYLB5Y5MKHM4EQGAHQVLFW3QKIO5CHY4UW3IM6L" target="_blank" rel="noopener noreferrer"><code>CDN5IF...IM6L</code></a></td>
+                    </tr>
+                    <tr>
+                      <td>Test Asset (<code>WUSDC</code> SAC)</td>
+                      <td><a href="https://stellar.expert/explorer/testnet/contract/CBT6XSIX5GTM2HHQ44XV64SM3E2SDBKNNSF5G5IFNIGMO4M4GZGE6OCS" target="_blank" rel="noopener noreferrer"><code>CBT6XS...6OCS</code></a></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Verified Drill Event</th>
+                      <th>Ledger</th>
+                      <th>Transaction</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Rejected fake oracle report (<code>tw#3</code>)</td><td>6382210</td><td><a href="https://stellar.expert/explorer/testnet/tx/4dd5c18e7f9b2a933bf084f11f32ed42ef28ebd0f46359c8c09dea6657e0ae2c" target="_blank" rel="noopener noreferrer"><code>4dd5c18e...ae2c</code></a></td></tr>
+                    <tr><td>Oracle 10x spike lockdown (<code>tw#3</code>)</td><td>6382214</td><td><a href="https://stellar.expert/explorer/testnet/tx/b688790724e13efa73ebbd2585ffafe41414f34e756715719a69028a746d3cbc" target="_blank" rel="noopener noreferrer"><code>b6887907...3cbc</code></a></td></tr>
+                    <tr><td>Vault drain lockdown (<code>tw#1</code>)</td><td>6382229</td><td><a href="https://stellar.expert/explorer/testnet/tx/3e87dede601ab6c915d238b6f8ea8ecca4b0ff5f025ad486c07293da6df94bcb" target="_blank" rel="noopener noreferrer"><code>3e87dede...4bcb</code></a></td></tr>
+                    <tr><td>Duplicate ignored during hold (<code>guard.dup_ign</code>)</td><td>6382232</td><td><a href="https://stellar.expert/explorer/testnet/tx/2188d38f4d2966b0654639250d9611bf59bc86ca3ba74bd136d210bb0086fd9a" target="_blank" rel="noopener noreferrer"><code>2188d38f...fd9a</code></a></td></tr>
+                    <tr><td>Admin-change lockdown (<code>tw#2</code>)</td><td>6382244</td><td><a href="https://stellar.expert/explorer/testnet/tx/4a537e826edd8ce64b6a080a75bdbbc1df6937e7c4fe8829b97d9595ecf194fc" target="_blank" rel="noopener noreferrer"><code>4a537e82...94fc</code></a></td></tr>
+                    <tr><td>All clear after hold (<code>guard.all_clr</code>)</td><td>6382255</td><td><a href="https://stellar.expert/explorer/testnet/tx/6ebe331dc18042575bf2f1cdcb2ed421dc1f0793ba904563c30b313e1f50c1f9" target="_blank" rel="noopener noreferrer"><code>6ebe331d...c1f9</code></a></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="terminology"><a href="#terminology">Terminology</a></h2>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Term</th>
+                      <th>Meaning</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Warden</td><td>The product</td></tr>
+                    <tr><td>Ward</td><td>A protected Soroban contract</td></tr>
+                    <tr><td>Tripwire</td><td>A rule registered for a Ward inside the guardian</td></tr>
+                    <tr><td>Watchers</td><td>Off-chain services that check tripwires every ledger</td></tr>
+                    <tr><td>Guardian</td><td>The Soroban contract that re-checks trips and fires lockdowns</td></tr>
+                    <tr><td>Trip</td><td>A tripwire condition being met</td></tr>
+                    <tr><td>Lockdown</td><td>The pause fired by the guardian on the Ward</td></tr>
+                    <tr><td>Hold</td><td>The cooldown after a lockdown during which unpause is blocked</td></tr>
+                    <tr><td>All clear</td><td>The Ward admin unpausing after the hold ends</td></tr>
+                    <tr><td>Calls</td><td>The live log of checks, trips, lockdowns, and all clears</td></tr>
+                    <tr><td>Drills</td><td>Attack scripts proving Warden stops exploits on testnet</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="doc-section">
+            <h2 id="limits"><a href="#limits">What's Mocked &amp; Roadmap</a></h2>
+            <ul>
+              <li><strong>Watcher allowlist (MVP):</strong> <code>guardian.report()</code> currently uses an owner-managed allowlist (<code>add_watcher</code>). Economic staking, slashing, and multi-watcher quorum consensus are on the roadmap.</li>
+              <li><strong>Demo oracle writer:</strong> Read functions strictly match SEP-40 (Reflector-compatible), while the testnet demo oracle exposes <code>push_price</code> for deterministic attack drills. Production Wards should bind to live Reflector feeds.</li>
+              <li><strong>Testnet only:</strong> All contracts are deployed on Stellar Testnet (Protocol 30) and have not yet completed a third-party audit for Mainnet TVL.</li>
+            </ul>
+          </section>
+
+          <!-- Prev / Next Navigation Footer Cards -->
+          <footer class="doc-pager">
+            <a class="pager-card" href="/app/">
+              <div class="pager-dir">&#8249; Previous</div>
+              <div class="pager-title">Live App</div>
+              <div class="pager-desc">Run the oracle spike drill on Stellar testnet</div>
+            </a>
+            <a class="pager-card next" href="/Warden-Whitepaper.pdf" target="_blank" rel="noopener noreferrer">
+              <div class="pager-dir">Next &#8250;</div>
+              <div class="pager-title">Warden Whitepaper (PDF)</div>
+              <div class="pager-desc">Formal predicates, invariants &amp; architecture</div>
+            </a>
+          </footer>
+        </article>
       </main>
+
+      <!-- Right-Hand TOC -->
+      <aside class="docs-toc" aria-label="On this page">
+        <div class="toc-head">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h12M3 18h15"/></svg>
+          <span>On this page</span>
+        </div>
+        <nav class="toc-list">
+          <a class="toc-link" href="#introduction">Introduction</a>
+          <a class="toc-link" href="#why-rechecking">Why On-Chain Re-Checking</a>
+          <a class="toc-link" href="#tripwires">Four Tripwire Rules</a>
+          <a class="toc-link" href="#step-1-ward">1. Make a Contract a Ward</a>
+          <a class="toc-link" href="#step-2-register">2. Register &amp; Add Tripwires</a>
+          <a class="toc-link" href="#step-3-watcher">3. Run a Watcher</a>
+          <a class="toc-link" href="#step-4-all-clear">4. Hold &amp; All Clear</a>
+          <a class="toc-link" href="#multi-ward-alerts">Multi-Ward &amp; Telegram</a>
+          <a class="toc-link" href="#events">On-Chain Events</a>
+          <a class="toc-link" href="#contracts">Testnet Contracts &amp; Drills</a>
+          <a class="toc-link" href="#terminology">Terminology</a>
+          <a class="toc-link" href="#limits">What's Mocked &amp; Roadmap</a>
+        </nav>
+      </aside>
     </div>
 
-    <footer class="site-footer">
-      <div class="container footer-inner">
-        <span>Built on Stellar Soroban Testnet</span>
-        <div class="footer-links">
-          <a href="/">Overview</a>
-          <a href="/app/">Live demo</a>
-          <a href="https://github.com/mayorXBT/warden" target="_blank" rel="noopener noreferrer">GitHub</a>
-        </div>
+    <!-- Search Modal (Cmd/Ctrl+K) -->
+    <div class="search-modal-backdrop" id="search-modal" hidden>
+      <div class="search-modal" role="dialog" aria-modal="true" aria-label="Search documentation">
+        <input class="search-modal-input" id="search-input" type="text" placeholder="Search Warden docs..." autocomplete="off" />
+        <div class="search-results" id="search-results"></div>
       </div>
-    </footer>
+    </div>
+
+    <script type="module" src="/src/docs.ts"></script>
   </body>
 </html>
