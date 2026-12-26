@@ -136,12 +136,14 @@ async function scanAndNotify(env) {
   }
 
   let alerted = 0;
-  let maxLedgerSeen = latestLedger;
+  let processedAny = false;
+  let maxEventLedger = 0;
 
   for (const rawEv of events) {
     const parsed = parseGuardianEvent(rawEv);
     if (!parsed) continue;
-    if (parsed.ledger > maxLedgerSeen) maxLedgerSeen = parsed.ledger;
+    processedAny = true;
+    if (parsed.ledger > maxEventLedger) maxEventLedger = parsed.ledger;
 
     const seenKey = `seen:${parsed.txHash}:${parsed.kind}`;
     const already = await env.WARDEN_KV.get(seenKey);
@@ -182,8 +184,15 @@ async function scanAndNotify(env) {
     alerted += results.filter(Boolean).length;
   }
 
-  await env.WARDEN_KV.put("meta:last_ledger", String(maxLedgerSeen + 1));
-  return { scanned: events.length, alerted, latestLedger: maxLedgerSeen };
+  // Only persist cursor when events arrived or the window aged > 1200 ledgers (~100 min).
+  // Idle 1-minute polls perform 0 KV writes, keeping usage well under the 1,000/day free cap.
+  if (processedAny) {
+    await env.WARDEN_KV.put("meta:last_ledger", String(maxEventLedger + 1));
+  } else if (!stored || latestLedger - startLedger >= 1200) {
+    await env.WARDEN_KV.put("meta:last_ledger", String(latestLedger));
+  }
+
+  return { scanned: events.length, alerted, latestLedger: maxEventLedger || latestLedger };
 }
 
 export default {
