@@ -146,15 +146,19 @@ async function typeTerminal(container: HTMLElement): Promise<void> {
   container.appendChild(cursor);
 }
 
-function drawAsciiField(canvas: HTMLCanvasElement, seed = 1): void {
+function drawAsciiField(canvas: HTMLCanvasElement, seed = 1, t = 0): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.clientWidth || 1200;
   const h = canvas.clientHeight || 600;
-  canvas.width = Math.floor(w * dpr);
-  canvas.height = Math.floor(h * dpr);
+  const targetW = Math.floor(w * dpr);
+  const targetH = Math.floor(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
   const cellX = 16;
@@ -162,7 +166,7 @@ function drawAsciiField(canvas: HTMLCanvasElement, seed = 1): void {
   const cols = Math.ceil(w / cellX);
   const rows = Math.ceil(h / cellY);
   const chars = " .:-=+*#";
-  ctx.font = `11px "Geist Mono", monospace`;
+  ctx.font = `11px "JetBrains Mono", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -172,30 +176,35 @@ function drawAsciiField(canvas: HTMLCanvasElement, seed = 1): void {
       const ny = r / rows - 0.35;
       const dist = Math.sqrt(nx * nx * 2.1 + ny * ny * 1.4);
       const wave =
-        Math.sin(c * 0.16 + seed) * Math.cos(r * 0.22 - seed * 0.7) * 0.5 + 0.5;
+        Math.sin(c * 0.16 + seed + t * 0.7) * Math.cos(r * 0.22 - seed * 0.7 - t * 0.45) * 0.5 +
+        0.5;
       const val = wave * Math.max(0, 1 - dist * 1.35);
       if (val < 0.14) continue;
       const idx = Math.min(chars.length - 1, Math.floor(val * chars.length));
       const ch = chars[idx];
       if (ch === " ") continue;
-      const isAccent = val > 0.74 && (c + r + seed) % 7 === 0;
+      const isAccent = val > 0.72 && (c + r + seed) % 7 === 0;
       ctx.fillStyle = isAccent
-        ? "rgba(20, 212, 168, 0.55)"
-        : `rgba(255, 255, 255, ${(0.08 + val * 0.24).toFixed(3)})`;
+        ? "rgba(34, 197, 94, 0.62)"
+        : `rgba(255, 255, 255, ${(0.07 + val * 0.22).toFixed(3)})`;
       ctx.fillText(ch, c * cellX + cellX / 2, r * cellY + cellY / 2);
     }
   }
 }
 
-function drawTileAscii(canvas: HTMLCanvasElement, kind: string): void {
+function drawTileAscii(canvas: HTMLCanvasElement, kind: string, t = 0): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.clientWidth || 540;
   const h = canvas.clientHeight || 256;
-  canvas.width = Math.floor(w * dpr);
-  canvas.height = Math.floor(h * dpr);
+  const targetW = Math.floor(w * dpr);
+  const targetH = Math.floor(h * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
   const cellX = 12;
@@ -203,7 +212,7 @@ function drawTileAscii(canvas: HTMLCanvasElement, kind: string): void {
   const cols = Math.floor(w / cellX);
   const rows = Math.floor(h / cellY);
   const glyphs = " .:+*#";
-  ctx.font = `11px "Geist Mono", monospace`;
+  ctx.font = `11px "JetBrains Mono", monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -215,41 +224,62 @@ function drawTileAscii(canvas: HTMLCanvasElement, kind: string): void {
       let accent = false;
 
       if (kind === "drain") {
-        // Sudden spike curve across horizontal axis
+        // Live scrolling outflow curve with a traveling spike wave crossing threshold
         const baseline = 0.72;
-        const spike = u > 0.58 && u < 0.78 ? 0.45 * Math.sin(((u - 0.58) / 0.2) * Math.PI) : 0;
-        const curve = baseline - spike + Math.sin(u * 12) * 0.03;
+        const spikeCenter = ((t * 0.22) % 1.35) - 0.15;
+        const distSpike = u - spikeCenter;
+        const spike =
+          Math.abs(distSpike) < 0.12
+            ? 0.48 * Math.cos((distSpike / 0.12) * (Math.PI / 2))
+            : 0;
+        const curve = baseline - spike + Math.sin(u * 12 - t * 2.2) * 0.035;
         const d = Math.abs(v - curve);
+        const thresholdLine = Math.abs(v - 0.44);
         val = Math.max(0, 1 - d * 6.5);
-        if (spike > 0.25 && d < 0.08) accent = true;
+        if (thresholdLine < 0.025 && c % 2 === 0) {
+          val = Math.max(val, 0.36);
+        }
+        if (spike > 0.18 && d < 0.09) accent = true;
       } else if (kind === "scan") {
-        // Sweeping horizontal radar bands
-        const sweep = Math.sin(u * 8 + v * 3) * 0.5 + 0.5;
-        const band = Math.exp(-Math.pow((v - 0.5) * 4, 2));
-        val = sweep * band * 0.9;
-        if (Math.abs(u - 0.52) < 0.03 && band > 0.4) accent = true;
+        // Sweeping radar beam scanning left-to-right across oscillating ledger bands
+        const sweep = Math.sin(u * 8 + v * 3 - t * 1.8) * 0.5 + 0.5;
+        const band = Math.exp(-Math.pow((v - 0.5) * 3.6, 2));
+        const beamX = (t * 0.34) % 1;
+        const beamDist = Math.abs(u - beamX);
+        const beamGlow = Math.exp(-beamDist * beamDist * 180);
+        val = sweep * band * 0.75 + beamGlow * band * 0.85;
+        if (beamDist < 0.045 && band > 0.25) accent = true;
       } else if (kind === "verify") {
-        // Symmetric diamond / shield lattice
+        // Breathing diamond/shield lattice with outward verification ripple rings
         const dx = Math.abs(u - 0.5);
         const dy = Math.abs(v - 0.5);
         const man = dx * 1.6 + dy * 1.25;
-        val = man < 0.52 ? 1 - Math.abs(man - 0.36) * 4.5 : 0;
-        if (Math.abs(man - 0.36) < 0.06) accent = true;
+        const ripple = Math.sin(man * 18 - t * 3.6) * 0.5 + 0.5;
+        const shieldEdge = Math.max(0, 1 - Math.abs(man - 0.36) * 6.5);
+        const innerPulse = man < 0.54 ? ripple * 0.55 * (1 - man * 1.2) : 0;
+        val = Math.max(shieldEdge, innerPulse);
+        if (Math.abs(man - 0.36) < 0.055 || (man < 0.36 && ripple > 0.82)) {
+          accent = true;
+        }
       } else {
-        // Concentric cooldown ring
+        // Rotating hold cooldown arc sweeping clockwise around a pulsing ring
         const dx = (u - 0.5) * 1.8;
-        const dy = (v - 0.5);
+        const dy = v - 0.5;
         const rad = Math.sqrt(dx * dx + dy * dy);
-        val = Math.max(0, 1 - Math.abs(rad - 0.3) * 9);
-        if (Math.abs(rad - 0.3) < 0.045 && u > 0.5) accent = true;
+        const angle = (Math.atan2(dy, dx) + Math.PI * 2 + t * 1.4) % (Math.PI * 2);
+        const ring = Math.max(0, 1 - Math.abs(rad - 0.3) * 9);
+        const corePulse = Math.max(0, 1 - Math.abs(rad - (0.12 + Math.sin(t * 2.8) * 0.025)) * 12);
+        val = Math.max(ring * 0.9, corePulse * 0.65);
+        if (Math.abs(rad - 0.3) < 0.05 && angle < Math.PI * 0.85) accent = true;
+        if (corePulse > 0.6) accent = true;
       }
 
       if (val < 0.16) continue;
       const ch = glyphs[Math.min(glyphs.length - 1, Math.floor(val * glyphs.length))];
       if (ch === " ") continue;
       ctx.fillStyle = accent
-        ? "rgba(20, 212, 168, 0.85)"
-        : `rgba(255, 255, 255, ${(0.08 + val * 0.38).toFixed(3)})`;
+        ? "rgba(34, 197, 94, 0.92)"
+        : `rgba(232, 236, 233, ${(0.08 + val * 0.38).toFixed(3)})`;
       ctx.fillText(ch, c * cellX + cellX / 2, r * cellY + cellY / 2);
     }
   }
@@ -377,22 +407,61 @@ function boot(): void {
     }
   });
 
-  // ASCII canvas textures
-  const drawAll = () => {
-    const heroCanvas = document.getElementById("hero-ascii") as HTMLCanvasElement | null;
-    if (heroCanvas) drawAsciiField(heroCanvas, 1);
-    const ctaCanvas = document.getElementById("cta-ascii") as HTMLCanvasElement | null;
-    if (ctaCanvas) drawAsciiField(ctaCanvas, 4);
-    document.querySelectorAll<HTMLCanvasElement>("[data-ascii-tile]").forEach((c) => {
-      drawTileAscii(c, c.dataset.asciiTile ?? "drain");
-    });
-  };
-  drawAll();
-  window.addEventListener("resize", () => drawAll());
+  // Live animated ASCII canvases (hero, CTA, and all 4 How it works diagrams)
+  const heroCanvas = document.getElementById("hero-ascii") as HTMLCanvasElement | null;
+  const ctaCanvas = document.getElementById("cta-ascii") as HTMLCanvasElement | null;
+  const tileCanvases = Array.from(document.querySelectorAll<HTMLCanvasElement>("[data-ascii-tile]"));
+  const visibleCanvases = new Set<HTMLCanvasElement>();
 
-  // GSAP motion system
+  const renderFrame = (t: number, onlyVisible = true) => {
+    if (heroCanvas && (!onlyVisible || visibleCanvases.has(heroCanvas))) {
+      drawAsciiField(heroCanvas, 1, t);
+    }
+    if (ctaCanvas && (!onlyVisible || visibleCanvases.has(ctaCanvas))) {
+      drawAsciiField(ctaCanvas, 4, t);
+    }
+    for (const c of tileCanvases) {
+      if (!onlyVisible || visibleCanvases.has(c)) {
+        drawTileAscii(c, c.dataset.asciiTile ?? "drain", t);
+      }
+    }
+  };
+
+  renderFrame(0, false);
+
+  if (!prefersReducedMotion()) {
+    const allCanvases = [heroCanvas, ctaCanvas, ...tileCanvases].filter(
+      (c): c is HTMLCanvasElement => Boolean(c)
+    );
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const canvas = entry.target as HTMLCanvasElement;
+          if (entry.isIntersecting) visibleCanvases.add(canvas);
+          else visibleCanvases.delete(canvas);
+        }
+      },
+      { rootMargin: "80px" }
+    );
+    allCanvases.forEach((c) => {
+      visibleCanvases.add(c);
+      io.observe(c);
+    });
+
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = (now - start) / 1000;
+      renderFrame(t, true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  window.addEventListener("resize", () => renderFrame((performance.now()) / 1000, false));
+
+  // GSAP motion system: EVERY button is magnetic
   initStickyNavMotion(".site-header");
-  attachMagneticButtons(".btn-primary, .btn-accent");
+  attachMagneticButtons(".btn, .icon-btn, .btn-replay, .menu-toggle", 1);
+  attachMagneticButtons(".tab-btn", 0.55);
   attachCardTilt(".tile, .spec-panel", 3.5);
   attachCardTilt(".info-card", 2.5);
   attachCountUp(".stat-big");

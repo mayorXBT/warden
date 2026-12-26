@@ -14,38 +14,56 @@ function isFinePointer(): boolean {
 }
 
 /**
- * Magnetic cursor pull on primary CTA buttons using gsap.quickTo.
- * Automatically skips touch devices and prefers-reduced-motion.
+ * Magnetic cursor pull on buttons using gsap.quickTo across
+ * x, y, rotationX, rotationY, rotation, and scale with elastic spring-back.
  */
-export function attachMagneticButtons(selector: string): () => void {
+export function attachMagneticButtons(selector: string, strength = 1): () => void {
   if (prefersReducedMotion() || !isFinePointer()) return () => {};
 
   const cleanups: Array<() => void> = [];
+  const seen = new Set<HTMLElement>();
+
   document.querySelectorAll<HTMLElement>(selector).forEach((btn) => {
-    const xTo = gsap.quickTo(btn, "x", { duration: 0.35, ease: "power3.out" });
-    const yTo = gsap.quickTo(btn, "y", { duration: 0.35, ease: "power3.out" });
-    const rTo = gsap.quickTo(btn, "rotation", { duration: 0.35, ease: "power3.out" });
-    const sTo = gsap.quickTo(btn, "scale", { duration: 0.25, ease: "power2.out" });
+    if (seen.has(btn)) return;
+    seen.add(btn);
+
+    gsap.set(btn, { transformPerspective: 600 });
+    btn.style.willChange = "transform";
+
+    const xTo = gsap.quickTo(btn, "x", { duration: 0.28, ease: "power3.out" });
+    const yTo = gsap.quickTo(btn, "y", { duration: 0.28, ease: "power3.out" });
+    const rxTo = gsap.quickTo(btn, "rotationX", { duration: 0.28, ease: "power3.out" });
+    const ryTo = gsap.quickTo(btn, "rotationY", { duration: 0.28, ease: "power3.out" });
+    const rTo = gsap.quickTo(btn, "rotation", { duration: 0.28, ease: "power3.out" });
+    const sTo = gsap.quickTo(btn, "scale", { duration: 0.22, ease: "power2.out" });
 
     const onMove = (e: PointerEvent) => {
       if (btn.hasAttribute("disabled") || (btn as HTMLButtonElement).disabled) return;
       const rect = btn.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
       const relX = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
       const relY = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
-      xTo(relX * 5);
-      yTo(relY * 4);
-      rTo(relX * 1.4);
-      sTo(1.03);
+      const clampX = Math.max(-1, Math.min(1, relX));
+      const clampY = Math.max(-1, Math.min(1, relY));
+
+      xTo(clampX * 10 * strength);
+      yTo(clampY * 7 * strength);
+      rxTo(-clampY * 8 * strength);
+      ryTo(clampX * 8 * strength);
+      rTo(clampX * 2.2 * strength);
+      sTo(1.06);
     };
 
     const onLeave = () => {
       gsap.to(btn, {
         x: 0,
         y: 0,
+        rotationX: 0,
+        rotationY: 0,
         rotation: 0,
         scale: 1,
-        duration: 0.6,
-        ease: "elastic.out(1, 0.35)",
+        duration: 0.65,
+        ease: "elastic.out(1, 0.3)",
         overwrite: "auto",
       });
     };

@@ -1577,9 +1577,10 @@ async function boot(): Promise<void> {
     collapseAndHide(el("stepper-panel"));
   });
 
-  // Subtle motion layer on /app
+  // Subtle motion layer on /app: EVERY button is magnetic
   initStickyNavMotion(".site-header");
-  attachMagneticButtons("#run-drill-btn");
+  attachMagneticButtons(".btn, .icon-btn, .ward-crumb-btn, .btn-link", 0.85);
+  attachMagneticButtons(".pager-btn", 0.6);
   if (!prefersReducedMotion()) {
     gsap.fromTo(
       ".tripwires-card .tw-row",
