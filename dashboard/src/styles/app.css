@@ -30,8 +30,9 @@ body {
 }
 
 .brand-link {
-  font-size: 15px;
+  font-size: 14.5px;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .brand-logo-img {
@@ -40,10 +41,164 @@ body {
   border-radius: 6px;
 }
 
+.header-crumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crumb-sep {
+  color: #3e4642;
+  font-size: 14px;
+  user-select: none;
+}
+
+.ward-crumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 240px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.ward-crumb-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ward-crumb-btn svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.ward-crumb-btn:hover,
+.ward-crumb-btn[aria-expanded="true"] {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.ward-popover {
+  position: absolute;
+  left: 0;
+  top: 40px;
+  z-index: 60;
+  width: 300px;
+  max-width: calc(100vw - 28px);
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #121514;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.popover-section-label {
+  padding: 4px 8px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ward-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ward-popover-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.ward-popover-item:hover {
+  background: var(--surface-raised);
+}
+
+.ward-popover-item.active {
+  background: var(--accent-soft);
+}
+
+.ward-popover-item-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ward-popover-item-addr {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.popover-divider {
+  height: 1px;
+  margin: 6px 2px;
+  background: var(--border);
+}
+
+.popover-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 4px;
+}
+
+.popover-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.popover-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.btn.btn-xs.popover-load-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
   gap: 7px;
+  flex-shrink: 0;
 }
 
 .btn.btn-xs {
@@ -75,6 +230,11 @@ body {
   color: var(--text);
   border-color: var(--border-strong);
   background: var(--surface-raised);
+}
+
+.tg-icon-btn:hover {
+  color: var(--accent);
+  border-color: var(--ok-border);
 }
 
 /* Main Page Container (~80% comfortable desktop scale at 100% zoom) */
@@ -351,105 +511,11 @@ body {
   text-align: center;
 }
 
-/* Group Bar (Ward switcher + quiet inline status dot) */
-.group-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-}
-
-.ward-switcher {
+.section-head-right {
   display: inline-flex;
   align-items: center;
+  gap: 14px;
   flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.ward-select {
-  appearance: none;
-  -webkit-appearance: none;
-  height: 28px;
-  padding: 0 26px 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--card)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238A938E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
-  color: var(--text);
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  max-width: min(320px, 100%);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.ward-select:hover,
-.ward-select:focus-visible {
-  border-color: var(--border-strong);
-  outline: none;
-}
-
-.ward-custom-btn {
-  height: 28px;
-  padding: 0 9px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
-}
-
-.ward-custom-btn:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--card);
-}
-
-.tg-connect-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.tg-connect-btn:hover {
-  color: var(--accent);
-  border-color: var(--ok-border);
-}
-
-.ward-custom-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.ward-custom-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  font-size: 12px;
-}
-
-.ward-custom-input:focus {
-  border-color: var(--accent);
-  outline: none;
 }
 
 .inline-status {
@@ -796,6 +862,14 @@ body {
     gap: 8px;
   }
 
+  .brand-wordmark {
+    display: none;
+  }
+
+  .ward-crumb-btn {
+    max-width: 190px;
+  }
+
   .header-actions {
     gap: 6px;
   }
@@ -804,6 +878,10 @@ body {
     height: 28px;
     padding: 0 9px;
     font-size: 11.5px;
+  }
+
+  .section-head-right {
+    gap: 10px;
   }
 
   .container.page-main {

@@ -137,32 +137,56 @@ function isValidContractId(id: string): boolean {
   }
 }
 
+function closeWardPopover(): void {
+  const popover = document.getElementById("ward-popover");
+  const btn = document.getElementById("ward-menu-btn");
+  if (popover) popover.hidden = true;
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
 function renderWardSelector(config: DashboardConfig): void {
-  const select = el<HTMLSelectElement>("ward-select");
+  const labelEl = el("ward-crumb-label");
+  const listEl = el("ward-popover-list");
   const ids = Array.from(
     new Set([config.wardContractId, ...registeredWards, activeWardId].filter(Boolean))
   );
   const currentVal = activeWardId || config.wardContractId;
-  const sig = `${ids.join(",")}|${currentVal}`;
-  if (select.dataset.sig === sig) return;
-  select.dataset.sig = sig;
 
-  select.innerHTML = ids
-    .map((id) => {
-      const label =
-        id === config.wardContractId
-          ? `WUSDC Demo Ward (${shortAddr(id)})`
-          : `Ward ${shortAddr(id)}`;
-      return `<option value="${escapeHtml(id)}">${escapeHtml(label)}</option>`;
-    })
-    .join("");
-  select.value = currentVal;
+  labelEl.textContent =
+    currentVal === config.wardContractId
+      ? "WUSDC Demo Ward"
+      : `Ward ${shortAddr(currentVal)}`;
 
   const tgLink = document.getElementById("tg-alerts-link") as HTMLAnchorElement | null;
   if (tgLink) {
     const bot = config.telegramBotUsername || "WardenREbot";
     tgLink.href = `https://t.me/${encodeURIComponent(bot)}?start=${encodeURIComponent(currentVal)}`;
   }
+
+  const sig = `${ids.join(",")}|${currentVal}`;
+  if (listEl.dataset.sig === sig) return;
+  listEl.dataset.sig = sig;
+
+  listEl.innerHTML = ids
+    .map((id) => {
+      const name = id === config.wardContractId ? "WUSDC Demo Ward" : "Registered Ward";
+      const activeCls = id === currentVal ? " active" : "";
+      return `
+        <button type="button" class="ward-popover-item${activeCls}" data-ward-id="${escapeHtml(id)}">
+          <span class="ward-popover-item-name">${escapeHtml(name)}</span>
+          <span class="ward-popover-item-addr mono">${escapeHtml(shortAddr(id))}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  listEl.querySelectorAll<HTMLButtonElement>(".ward-popover-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.wardId;
+      closeWardPopover();
+      if (id) switchWard(id, config);
+    });
+  });
 }
 
 function switchWard(wardId: string, config: DashboardConfig): void {
@@ -1475,37 +1499,44 @@ async function boot(): Promise<void> {
   renderWardSelector(config);
   updateActionButtons(false);
 
-  el<HTMLSelectElement>("ward-select").addEventListener("change", (e) => {
-    const selected = (e.target as HTMLSelectElement).value;
-    if (selected) switchWard(selected, config);
-  });
-
+  const menuBtn = el("ward-menu-btn");
+  const popover = el("ward-popover");
   const customBar = el<HTMLFormElement>("ward-custom-bar");
   const customInput = el<HTMLInputElement>("ward-custom-input");
 
-  el("ward-custom-toggle").addEventListener("click", () => {
-    customBar.hidden = !customBar.hidden;
-    if (!customBar.hidden) {
+  menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const nextOpen = popover.hidden;
+    popover.hidden = !nextOpen;
+    menuBtn.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen) {
       customInput.value = activeWardId !== config.wardContractId ? activeWardId : "";
-      customInput.focus();
     }
   });
 
-  el("ward-custom-cancel").addEventListener("click", () => {
-    customBar.hidden = true;
+  document.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target?.closest("#ward-popover") && !target?.closest("#ward-menu-btn")) {
+      closeWardPopover();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeWardPopover();
   });
 
   customBar.addEventListener("submit", (e) => {
     e.preventDefault();
     const val = customInput.value.trim();
     if (!isValidContractId(val)) {
+      closeWardPopover();
       showNotice(
         "Invalid Soroban contract ID. Expected a 56-character C... address.",
         true
       );
       return;
     }
-    customBar.hidden = true;
+    closeWardPopover();
     switchWard(val, config);
   });
 

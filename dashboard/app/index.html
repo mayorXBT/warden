@@ -14,6 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <link href="https://fonts.cdnfonts.com/css/batica-sans" rel="stylesheet" />
     <link rel="icon" type="image/png" href="/warden-logo.png" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
@@ -21,16 +22,53 @@
   <body>
     <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand-link" aria-label="Warden home">
-          <img
-            src="/warden-logo.png"
-            alt=""
-            class="brand-logo-img"
-            width="24"
-            height="24"
-          />
-          <span>Warden</span>
-        </a>
+        <div class="header-crumb">
+          <a href="/" class="brand-link" aria-label="Warden home">
+            <img
+              src="/warden-logo.png"
+              alt=""
+              class="brand-logo-img"
+              width="24"
+              height="24"
+            />
+            <span class="brand-wordmark">Warden</span>
+          </a>
+          <span class="crumb-sep" aria-hidden="true">/</span>
+          <button
+            class="ward-crumb-btn"
+            id="ward-menu-btn"
+            type="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="Switch Ward or track a custom Ward ID"
+          >
+            <span id="ward-crumb-label">WUSDC Demo Ward</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <!-- Ward Switcher Popover (never pushes page content down) -->
+          <div class="ward-popover" id="ward-popover" hidden>
+            <div class="popover-section-label">Registered Wards</div>
+            <div class="ward-popover-list" id="ward-popover-list"></div>
+            <div class="popover-divider"></div>
+            <div class="popover-section-label">Track any Ward contract ID</div>
+            <form class="popover-form" id="ward-custom-bar">
+              <input
+                id="ward-custom-input"
+                class="popover-input mono"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="C... (56 chars)"
+                aria-label="Ward contract ID"
+              />
+              <button class="btn btn-primary btn-xs popover-load-btn" type="submit">Load</button>
+            </form>
+          </div>
+        </div>
+
         <div class="header-actions">
           <button class="btn btn-primary btn-xs" id="run-drill-btn" type="button">
             Run oracle spike drill
@@ -38,6 +76,19 @@
           <button class="btn btn-ghost btn-xs" id="reset-btn" type="button">
             Reset
           </button>
+          <a
+            class="icon-btn tg-icon-btn"
+            id="tg-alerts-link"
+            href="https://t.me/WardenREbot"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Get Telegram alerts via @WardenREbot"
+            title="Get Telegram alerts via @WardenREbot"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.93 3.24a1.2 1.2 0 0 0-1.26-.17L2.64 10.22a1.2 1.2 0 0 0 .06 2.26l4.46 1.56 1.72 5.44a1.2 1.2 0 0 0 2.04.45l2.53-2.55 4.46 3.27a1.2 1.2 0 0 0 1.88-.73l2.63-15.48a1.2 1.2 0 0 0-.49-1.2ZM9.9 14.37l8.22-6.77-6.48 7.82-.32 2.86-1.42-3.91Z" />
+            </svg>
+          </a>
           <a
             class="icon-btn"
             href="https://github.com/mayorXBT/warden"
@@ -92,67 +143,24 @@
         <ol class="step-list" id="step-list"></ol>
       </section>
 
-      <!-- Tripwires Header -->
+      <!-- Single Calm Row Above Tripwires -->
       <div class="section-head">
         <div class="section-head-left">
           <h1>Tripwires</h1>
           <span class="section-range mono" id="window-range-label">Last 300 ledgers</span>
         </div>
-        <div class="window-pager" aria-label="Check window range">
-          <button class="pager-btn" id="page-prev" type="button" aria-label="Earlier windows">&lsaquo;</button>
-          <span class="pager-label" id="pager-label">Last 30 windows</span>
-          <button class="pager-btn" id="page-next" type="button" aria-label="Newer windows" disabled>&rsaquo;</button>
+        <div class="section-head-right">
+          <span class="inline-status" id="inline-status">
+            <span class="status-dot accent" id="inline-status-dot" aria-hidden="true"></span>
+            <span id="inline-status-text">Checking...</span>
+          </span>
+          <div class="window-pager" aria-label="Check window range">
+            <button class="pager-btn" id="page-prev" type="button" aria-label="Earlier windows">&lsaquo;</button>
+            <span class="pager-label" id="pager-label">Last 30 windows</span>
+            <button class="pager-btn" id="page-next" type="button" aria-label="Newer windows" disabled>&rsaquo;</button>
+          </div>
         </div>
       </div>
-
-      <!-- Sub-header row: Ward switcher + quiet inline status -->
-      <div class="group-bar">
-        <div class="ward-switcher">
-          <select id="ward-select" class="ward-select" aria-label="Select protected Ward">
-            <option value="">WUSDC Demo Ward</option>
-          </select>
-          <button
-            class="ward-custom-btn"
-            id="ward-custom-toggle"
-            type="button"
-            title="Track any Ward contract ID registered on this guardian"
-          >
-            Track ID
-          </button>
-          <a
-            class="ward-custom-btn tg-connect-btn"
-            id="tg-alerts-link"
-            href="https://t.me/WardenREbot"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Get Telegram alerts for this Ward via @WardenREbot"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M21.93 3.24a1.2 1.2 0 0 0-1.26-.17L2.64 10.22a1.2 1.2 0 0 0 .06 2.26l4.46 1.56 1.72 5.44a1.2 1.2 0 0 0 2.04.45l2.53-2.55 4.46 3.27a1.2 1.2 0 0 0 1.88-.73l2.63-15.48a1.2 1.2 0 0 0-.49-1.2ZM9.9 14.37l8.22-6.77-6.48 7.82-.32 2.86-1.42-3.91Z" />
-            </svg>
-            <span>Alerts</span>
-          </a>
-        </div>
-        <span class="inline-status" id="inline-status">
-          <span class="status-dot accent" id="inline-status-dot" aria-hidden="true"></span>
-          <span id="inline-status-text">Checking...</span>
-        </span>
-      </div>
-
-      <!-- Custom Ward ID lookup (hidden until Track ID is clicked) -->
-      <form class="ward-custom-bar" id="ward-custom-bar" hidden>
-        <input
-          id="ward-custom-input"
-          class="ward-custom-input mono"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="Paste Ward contract ID (C...)"
-          aria-label="Ward contract ID"
-        />
-        <button class="btn btn-primary btn-xs" type="submit">Load</button>
-        <button class="btn btn-ghost btn-xs" id="ward-custom-cancel" type="button">Cancel</button>
-      </form>
 
       <!-- 4 Tripwire Rows (30 slim squares each) -->
       <div class="card tripwires-card" id="tripwires-card">
