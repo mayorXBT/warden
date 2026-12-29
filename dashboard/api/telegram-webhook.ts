@@ -29,6 +29,14 @@ export default async function handler(
   }
 
   const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const isProd =
+    process.env.VERCEL_ENV === "production" ||
+    process.env.NODE_ENV === "production";
+  if (isProd && !expectedSecret) {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: false, error: "Webhook secret not configured" }));
+    return;
+  }
   if (expectedSecret) {
     const got = String(req.headers["x-telegram-bot-api-secret-token"] ?? "");
     if (got !== expectedSecret) {

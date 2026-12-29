@@ -122,13 +122,20 @@ async function scanAndNotify(env) {
 
   let events = [];
   try {
-    const evRes = await rpcCall(rpcUrl, "getEvents", {
-      startLedger,
-      filters: [{ type: "contract", contractIds: [guardianId] }],
-      xdrFormat: "json",
-      pagination: { limit: 100 },
-    });
-    events = Array.isArray(evRes.events) ? evRes.events : [];
+    let cursor;
+    for (let page = 0; page < 5; page++) {
+      const params = {
+        filters: [{ type: "contract", contractIds: [guardianId] }],
+        xdrFormat: "json",
+        pagination: cursor ? { limit: 100, cursor } : { limit: 100 },
+      };
+      if (!cursor) params.startLedger = startLedger;
+      const evRes = await rpcCall(rpcUrl, "getEvents", params);
+      const batch = Array.isArray(evRes.events) ? evRes.events : [];
+      events.push(...batch);
+      if (batch.length < 100 || !evRes.cursor) break;
+      cursor = evRes.cursor;
+    }
   } catch {
     // Advance cursor safely if startLedger was pruned
     await env.WARDEN_KV.put("meta:last_ledger", String(latestLedger));

@@ -278,9 +278,12 @@ impl WardContract {
         Ok(())
     }
 
-    /// Update the guardian contract address. Admin only.
+    /// Update the guardian contract address. Admin only, blocked during an active lockdown.
     pub fn set_guardian(env: Env, new_guardian: Address) -> Result<(), WardError> {
         Self::require_init(&env)?;
+        if Self::is_paused(env.clone()) {
+            return Err(WardError::Paused);
+        }
         let admin: Address = env
             .storage()
             .instance()

@@ -330,16 +330,27 @@ export class WardenClient {
   }
 
   async getGuardianEvents(startLedger: number): Promise<rpc.Api.EventResponse[]> {
-    const res = await this.server.getEvents({
-      startLedger,
-      filters: [
-        {
-          type: "contract",
-          contractIds: [this.guardianId],
-        },
-      ],
-      limit: 50,
-    });
-    return res.events ?? [];
+    const all: rpc.Api.EventResponse[] = [];
+    let cursor: string | undefined;
+    const filters = [
+      {
+        type: "contract" as const,
+        contractIds: [this.guardianId],
+      },
+    ];
+
+    for (let page = 0; page < 5; page++) {
+      const res = await this.server.getEvents({
+        ...(cursor ? { cursor } : { startLedger }),
+        filters,
+        limit: 50,
+      });
+      const batch = res.events ?? [];
+      all.push(...batch);
+      if (batch.length < 50 || !res.cursor) break;
+      cursor = res.cursor;
+    }
+
+    return all;
   }
 }

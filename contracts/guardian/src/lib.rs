@@ -2,7 +2,7 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, Address,
-    Env, Symbol, Vec,
+    Env, InvokeError, Symbol, Vec,
 };
 
 const BPS_DENOMINATOR: i128 = 10_000;
@@ -293,6 +293,20 @@ impl GuardianContract {
         Self::require_init(&env)?;
         admin.require_auth();
 
+        // F3: If the target contract exposes `admin()`, require caller to match it
+        // to prevent spoofed monitor registrations and forged alert events.
+        // Zero-admin contracts remain allowed in Monitor-only mode.
+        let maybe_admin = env.try_invoke_contract::<Address, InvokeError>(
+            &ward,
+            &Symbol::new(&env, "admin"),
+            Vec::new(&env),
+        );
+        if let Ok(Ok(onchain_admin)) = maybe_admin {
+            if onchain_admin != admin {
+                return Err(GuardianError::NotWardAdmin);
+            }
+        }
+
         let key = DataKey::Ward(ward.clone());
         if env.storage().persistent().has(&key) {
             return Err(GuardianError::WardAlreadyRegistered);
@@ -512,7 +526,10 @@ impl GuardianContract {
 
         if record.pause_enabled {
             let ward_client = WardClient::new(&env, &ward);
-            ward_client.unpause(&record.registered_admin);
+            // F1: Skip unpause if the Ward admin already unpaused directly so guardian state reconciles.
+            if ward_client.is_paused() {
+                ward_client.unpause(&record.registered_admin);
+            }
         }
 
         record.in_lockdown = false;
@@ -528,6 +545,28 @@ impl GuardianContract {
         .publish(&env);
 
         Ok(())
+    }
+
+    /// Sync `registered_admin` to the Ward's current on-chain `admin()`.
+    /// Allows a rotated Ward admin to recover from admin-drift without getting stuck on `all_clear`.
+    pub fn sync_admin(env: Env, ward: Address) -> Result<Address, GuardianError> {
+        Self::require_init(&env)?;
+        let ward_key = DataKey::Ward(ward.clone());
+        let mut record: WardRecord = env
+            .storage()
+            .persistent()
+            .get(&ward_key)
+            .ok_or(GuardianError::WardNotRegistered)?;
+
+        let ward_client = WardClient::new(&env, &ward);
+        let onchain_admin = ward_client.admin();
+        onchain_admin.require_auth();
+
+        record.registered_admin = onchain_admin.clone();
+        env.storage().persistent().set(&ward_key, &record);
+        env.storage().persistent().extend_ttl(&ward_key, 17_280, 518_400);
+
+        Ok(onchain_admin)
     }
 
     pub fn get_ward(env: Env, ward: Address) -> Result<WardRecord, GuardianError> {
@@ -963,5 +1002,55 @@ mod test {
         env.ledger().set_sequence_number(112);
         guardian.all_clear(&external_contract);
         assert!(!guardian.get_ward(&external_contract).in_lockdown);
+    }
+
+    #[test]
+    fn all_clear_reconciles_direct_unpause_and_sync_admin() {
+        let (env, _owner, admin, watcher, attacker, ward_id, ward, guardian, oracle) = setup();
+
+        // Trigger a real oracle spike lockdown on the Ward
+        env.ledger().set_sequence_number(102);
+        env.ledger().set_timestamp(1_010);
+        oracle.push_price(
+            &OracleAsset::Other(symbol_short!("USTRY")),
+            &10_0000_0000_0000_00,
+        );
+        assert_eq!(
+            guardian.report(&watcher, &ward_id, &3),
+            ReportOutcome::Lockdown
+        );
+        assert!(ward.is_paused());
+        assert!(guardian.get_ward(&ward_id).in_lockdown);
+
+        // Wait past hold (102 + 15 = 117), then Ward admin unpauses directly and rotates admin
+        env.ledger().set_sequence_number(117);
+        ward.unpause(&admin);
+        assert!(!ward.is_paused());
+        ward.set_admin(&attacker);
+
+        // New on-chain admin syncs guardian record and clears lockdown state cleanly
+        let synced = guardian.sync_admin(&ward_id);
+        assert_eq!(synced, attacker);
+        assert_eq!(guardian.get_ward(&ward_id).registered_admin, attacker);
+        guardian.all_clear(&ward_id);
+        assert!(!guardian.get_ward(&ward_id).in_lockdown);
+    }
+
+    #[test]
+    fn register_monitor_rejects_spoofed_admin_when_present() {
+        let (env, _owner, admin, _watcher, attacker, _ward_id, _ward, guardian, _oracle) = setup();
+        let sac = env.register_stellar_asset_contract_v2(admin.clone());
+        let new_ward_id = env.register(WardContract, ());
+        let new_ward = WardContractClient::new(&env, &new_ward_id);
+        new_ward.init(&admin, &guardian.address, &sac.address(), &10);
+
+        // Attacker cannot register a contract with admin() in Monitor-only mode
+        assert_eq!(
+            guardian.try_register_monitor(&new_ward_id, &attacker),
+            Err(Ok(GuardianError::NotWardAdmin))
+        );
+        // Real admin succeeds
+        guardian.register_monitor(&new_ward_id, &admin);
+        assert!(!guardian.get_ward(&new_ward_id).pause_enabled);
     }
 }
