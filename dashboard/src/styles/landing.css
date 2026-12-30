@@ -353,14 +353,14 @@
 
 .wards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
 .ward-partner-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
@@ -396,6 +396,11 @@
 .ward-partner-logo.aegis-logo-frame {
   background: #f5f3ec;
   border-color: rgba(255, 255, 255, 0.12);
+}
+
+.ward-partner-logo.cohorta-logo-frame {
+  background: #171612;
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .ward-partner-logo img {
@@ -436,7 +441,17 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
+  .wards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ward-partner-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
   .wards-grid {
     grid-template-columns: 1fr;
   }
