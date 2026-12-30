@@ -85,23 +85,33 @@ pub fn is_paused(env: Env) -> bool {
     env.storage().instance().get(&DataKey::Paused).unwrap_or(false)
 }
 
-/// Allow the Ward admin to rotate or detach the guardian while not paused.
-pub fn set_guardian(env: Env, new_guardian: Option<Address>) -> Result<(), WardError> {
-    let admin: Address = env
-        .storage()
+pub fn admin(env: Env) -> Result<Address, WardError> {
+    env.storage()
         .instance()
         .get(&DataKey::Admin)
-        .ok_or(WardError::NotInitialized)?;
-    admin.require_auth();
+        .ok_or(WardError::NotInitialized)
+}
+
+/// Allow the Ward admin to rotate the guardian while not paused.
+/// Matches `contracts/ward/src/lib.rs` (use `Option<Address>` if you also want detach support;
+/// pass `'{"Some":"C..."}'` or `null` when calling `Option<Address>` from the CLI).
+pub fn set_guardian(env: Env, new_guardian: Address) -> Result<(), WardError> {
     if Self::is_paused(env.clone()) {
         return Err(WardError::Paused);
     }
-    match new_guardian {
-        Some(addr) => env.storage().instance().set(&DataKey::Guardian, &addr),
-        None => env.storage().instance().remove(&DataKey::Guardian),
-    }
+    let admin = Self::admin(env.clone())?;
+    admin.require_auth();
+    env.storage().instance().set(&DataKey::Guardian, &new_guardian);
     Ok(())
 }
+```
+
+Required storage keys and errors (if not already present):
+
+```rust
+// Tested with soroban-sdk = "30.0.0" and stellar CLI 30.x
+// DataKey variants: Admin, Guardian, Paused, HoldUntil
+// WardError variants: NotInitialized, NotGuardian, NotAdmin, NotPaused, HoldActive, Paused
 ```
 
 Including `set_guardian` ensures the protocol team can rotate or remove Warden at any time during normal operation without Warden's permission, while blocking removal during an active lockdown. For production protocols, consider adding a short timelock delay on `set_guardian` so a compromised admin key cannot remove Warden before a watcher reports the admin change.
@@ -116,9 +126,44 @@ if Self::is_paused(env.clone()) {
 }
 ```
 
-Build (`stellar contract build`), run `cargo test` (including a unit test verifying `pause` blocks sensitive calls, `unpause` fails during hold, and `unpause` succeeds after hold), and deploy your updated Ward contract to Stellar testnet before registering.
+Example unit test:
+
+```rust
+#[test]
+fn pause_blocks_calls_and_respects_hold() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let ward_id = env.register(YourContract, ());
+    let client = YourContractClient::new(&env, &ward_id);
+    // initialize client with admin + guardian, then:
+    client.pause(&guardian, &110);
+    assert!(client.is_paused());
+    assert!(client.try_unpause(&admin).is_err()); // HoldActive
+    env.ledger().set_sequence_number(110);
+    client.unpause(&admin);
+    assert!(!client.is_paused());
+}
+```
+
+Build, test, and deploy to Stellar testnet (if you don't already have a funded testnet key):
+
+```bash
+stellar keys generate warden-admin --network testnet --fund
+stellar contract build
+cargo test
+stellar contract deploy \
+  --wasm target/wasm32v1-none/release/<YOUR_CONTRACT>.wasm \
+  --source-account warden-admin \
+  --network testnet
+```
 
 ## Step 2: Register the Ward and add tripwires on Stellar Testnet
+
+Check that the testnet watcher account is active (latest transaction timestamp):
+
+```bash
+curl -s "https://horizon-testnet.stellar.org/accounts/GDW6ZYN36BD5ERSGLXWSOTLP4YQ3S23QP4ETPZEFD3CRNLVNNABAKW2M/transactions?order=desc&limit=1" | jq -r '._embedded.records[0].created_at'
+```
 
 Set the environment variables (never commit secret keys):
 

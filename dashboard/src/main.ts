@@ -197,6 +197,33 @@ function renderWardSelector(config: DashboardConfig): void {
   });
 }
 
+let cachedWatcherTxLabel: string | null = null;
+let cachedWatcherTxAt = 0;
+
+async function fetchWatcherLastTx(watcherPublic: string): Promise<string | null> {
+  if (cachedWatcherTxLabel && Date.now() - cachedWatcherTxAt < 60_000) {
+    return cachedWatcherTxLabel;
+  }
+  try {
+    const res = await fetch(
+      `https://horizon-testnet.stellar.org/accounts/${encodeURIComponent(watcherPublic)}/transactions?order=desc&limit=1`
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      _embedded?: { records?: Array<{ created_at?: string }> };
+    };
+    const createdAt = data._embedded?.records?.[0]?.created_at;
+    if (!createdAt) return "none yet";
+    const ageSecs = Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 1000));
+    const label = ageSecs < 60 ? `${ageSecs}s ago` : formatAge(ageSecs);
+    cachedWatcherTxLabel = label;
+    cachedWatcherTxAt = Date.now();
+    return label;
+  } catch {
+    return null;
+  }
+}
+
 function switchWard(wardId: string, config: DashboardConfig): void {
   const clean = wardId.trim();
   if (!isValidContractId(clean)) {
@@ -908,7 +935,7 @@ function renderTripwiresSection(
 
     const pctEl = row.querySelector<HTMLElement>(".tw-pct");
     if (pctEl) {
-      if (okPct === null) {
+      if (!isConfigured || okPct === null) {
         pctEl.textContent = "--";
         pctEl.className = "tw-pct mono muted";
       } else {
@@ -1219,6 +1246,14 @@ async function poll(config: DashboardConfig): Promise<void> {
     const railGuardLink = el<HTMLAnchorElement>("rail-guardian-link");
     railGuardLink.textContent = shortAddr(config.guardianContractId);
     railGuardLink.href = `${config.explorerUrl}/contract/${config.guardianContractId}`;
+
+    const railWatcherLink = document.getElementById("rail-watcher-link") as HTMLAnchorElement | null;
+    if (railWatcherLink && config.watcherPublic) {
+      railWatcherLink.href = `${config.explorerUrl}/account/${config.watcherPublic}`;
+      void fetchWatcherLastTx(config.watcherPublic).then((label) => {
+        if (label) railWatcherLink.textContent = label;
+      });
+    }
 
     const trippedMap: Record<TripwireKind, boolean> = {
       VaultDrain: drainTripped,
