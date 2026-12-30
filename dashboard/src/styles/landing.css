@@ -353,14 +353,14 @@
 
 .wards-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
 .ward-partner-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   padding: 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
@@ -403,6 +403,11 @@
   border-color: rgba(255, 255, 255, 0.1);
 }
 
+.ward-partner-logo.qovenant-logo-frame {
+  background: #0b1322;
+  border-color: rgba(212, 168, 42, 0.25);
+}
+
 .ward-partner-logo img {
   display: block;
   object-fit: contain;
@@ -439,16 +444,6 @@
   font-size: 13px;
   color: var(--text-muted);
   flex-shrink: 0;
-}
-
-@media (max-width: 960px) {
-  .wards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ward-partner-card:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 640px) {
