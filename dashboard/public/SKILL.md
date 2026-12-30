@@ -104,7 +104,9 @@ pub fn set_guardian(env: Env, new_guardian: Option<Address>) -> Result<(), WardE
 }
 ```
 
-Including `set_guardian` ensures the protocol team can rotate or remove Warden at any time during normal operation without Warden's permission, while blocking removal during an active lockdown.
+Including `set_guardian` ensures the protocol team can rotate or remove Warden at any time during normal operation without Warden's permission, while blocking removal during an active lockdown. For production protocols, consider adding a short timelock delay on `set_guardian` so a compromised admin key cannot remove Warden before a watcher reports the admin change.
+
+Also note that `VaultDrain` is **reactive**: a single transaction can drain funds before a watcher submits `report()`, and withdrawals spread just under the threshold per window will not trip. Pair Warden with an in-contract per-tx or rolling withdrawal cap for defense in depth.
 
 Then guard sensitive entrypoints (such as `withdraw`, `borrow`, `swap`, or `claim`) at the top of each function:
 
@@ -114,7 +116,7 @@ if Self::is_paused(env.clone()) {
 }
 ```
 
-Run `cargo test` and verify all existing tests plus a unit test for `pause` / `unpause` pass before deploying.
+Build (`stellar contract build`), run `cargo test` (including a unit test verifying `pause` blocks sensitive calls, `unpause` fails during hold, and `unpause` succeeds after hold), and deploy your updated Ward contract to Stellar testnet before registering.
 
 ## Step 2: Register the Ward and add tripwires on Stellar Testnet
 

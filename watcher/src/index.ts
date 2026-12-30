@@ -259,16 +259,47 @@ async function runTick(
     });
   }
 
-  // 2. Evaluate every registered Ward and tripwire
+  // 2. Evaluate every registered Ward and tripwire (isolated per Ward and per tripwire)
   const wards = await client.listWards();
   for (const wardId of wards) {
-    const ward = await client.getWard(wardId);
+    let ward: Awaited<ReturnType<WardenClient["getWard"]>>;
+    let tripwires: Awaited<ReturnType<WardenClient["listTripwires"]>>;
+    try {
+      ward = await client.getWard(wardId);
+      tripwires = await client.listTripwires(wardId);
+    } catch (err) {
+      logCall(config, {
+        ts: new Date().toISOString(),
+        ledger,
+        kind: "error",
+        ward: wardId,
+        detail: `Ward read skipped: ${(err as Error).message}`,
+      });
+      continue;
+    }
+
     const holdActive = ward.in_lockdown && ledger < ward.hold_until;
-    const tripwires = await client.listTripwires(wardId);
 
     for (const tw of tripwires) {
       if (!tw.enabled) continue;
-      const { tripped, detail } = await evaluateTripwire(client, ward, tw);
+      let tripped = false;
+      let detail = "";
+      try {
+        const evalRes = await evaluateTripwire(client, ward, tw);
+        tripped = evalRes.tripped;
+        detail = evalRes.detail;
+      } catch (err) {
+        logCall(config, {
+          ts: new Date().toISOString(),
+          ledger,
+          kind: "error",
+          ward: wardId,
+          tripwireId: tw.id,
+          tripwireKind: tw.kind,
+          detail: `Tripwire check skipped: ${(err as Error).message}`,
+        });
+        continue;
+      }
 
       if (!tripped) {
         logCall(config, {

@@ -548,7 +548,8 @@ impl GuardianContract {
     }
 
     /// Sync `registered_admin` to the Ward's current on-chain `admin()`.
-    /// Allows a rotated Ward admin to recover from admin-drift without getting stuck on `all_clear`.
+    /// Requires the *previous* `registered_admin` signature so an attacker who
+    /// hijacks `ward.admin()` cannot call `sync_admin` to defeat the AdminChange tripwire.
     pub fn sync_admin(env: Env, ward: Address) -> Result<Address, GuardianError> {
         Self::require_init(&env)?;
         let ward_key = DataKey::Ward(ward.clone());
@@ -558,9 +559,10 @@ impl GuardianContract {
             .get(&ward_key)
             .ok_or(GuardianError::WardNotRegistered)?;
 
+        record.registered_admin.require_auth();
+
         let ward_client = WardClient::new(&env, &ward);
         let onchain_admin = ward_client.admin();
-        onchain_admin.require_auth();
 
         record.registered_admin = onchain_admin.clone();
         env.storage().persistent().set(&ward_key, &record);
