@@ -353,14 +353,14 @@
 
 .wards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
 .ward-partner-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
@@ -408,6 +408,25 @@
   border-color: rgba(212, 168, 42, 0.25);
 }
 
+.ward-partner-logo.segelai-logo-frame {
+  background: #04152d;
+  border-color: rgba(22, 198, 214, 0.28);
+}
+
+.ward-partner-logo.lever-logo-frame {
+  background: #121210;
+  border-color: rgba(232, 236, 233, 0.16);
+}
+
+.lever-wordmark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f4f1e8;
+  line-height: 1;
+}
+
 .ward-partner-logo img {
   display: block;
   object-fit: contain;
@@ -444,6 +463,12 @@
   font-size: 13px;
   color: var(--text-muted);
   flex-shrink: 0;
+}
+
+@media (max-width: 960px) {
+  .wards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {
